@@ -601,13 +601,23 @@
     },
   };
 
+  let fileRequest = 0; // Local reads can finish even if the panel closes.
   async function addFile(file, say) {
     const key = location.hash;
     if (!FILE_PATTERN.test(file.name)) throw new Error('Choose a .srt, .vtt, .ass or .ssa file.');
     if (file.size > MAX_FILE_BYTES) throw new Error('This file is too big to be a subtitle file.');
+    // Both a drop and the file picker supersede any pending download or file read.
+    const req = ++fileRequest;
+    panel.request++;
+    panel.activeUrl = null;
+    if (panel.el) {
+      panel.say('');
+      panel.renderList();
+    }
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const sub = prepareSubtitle(file.name, bytes, panel.lang || await preferredLanguage());
-    if (key !== location.hash || !findPlayer()) return null;
+    const lang = panel.lang || await preferredLanguage();
+    if (req !== fileRequest || key !== location.hash || !findPlayer()) return null;
+    const sub = prepareSubtitle(file.name, bytes, lang);
     await timing.use(sub, say);
     return sub;
   }
@@ -700,9 +710,6 @@
         this.input.value = '';
         if (!file) return;
         try {
-          this.request++;
-          this.activeUrl = null;
-          this.renderList();
           await addFile(file, (text) => this.say(text));
         } catch (e) {
           this.say(e.message, true);
@@ -825,6 +832,7 @@
     },
 
     async download(r) {
+      fileRequest++;
       const req = ++this.request;
       const key = this.key;
       const stale = () => req !== this.request || key !== location.hash;
@@ -916,6 +924,7 @@
 
   /** Removes everything, so a newer version can be loaded (or the plugin turned off) without a page reload. */
   function destroy() {
+    fileRequest++;
     clearInterval(timer);
     timing.stop();
     for (const [type, fn] of listeners) window.removeEventListener(type, fn, true);
