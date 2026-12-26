@@ -9,9 +9,7 @@ import io.github.osamudazai666.skipintro.patches.Constants.EXTENSION_CLASS
 @Suppress("unused")
 val skipIntroPatch = bytecodePatch(
     name = "Skip Intro",
-    description = "Netflix-style Skip Intro and Next Episode buttons in Stremio's player, using AniSkip (anime) " +
-        "and TheIntroDB (series, movies, anime) timestamps. Works without Stremio Premium; " +
-        "Stremio's own premium timestamps stay premium-only.",
+    description = "Skip intros, recaps and credits in Stremio's built-in phone player with AniSkip and TheIntroDB.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_STREMIO)
@@ -19,6 +17,18 @@ val skipIntroPatch = bytecodePatch(
     extendWith("extensions/extension.mpe")
 
     execute {
+        if (PhoneStateFingerprint.matchOrNull() != null) {
+            val bridge = "Lio/github/osamudazai666/skipintro/Media3;"
+            PhoneStateFingerprint.method.addInstructions(
+                0, "invoke-static/range { p1 .. p1 }, $bridge->onPlayer(Ljava/lang/Object;)V",
+            )
+            PhoneUnloadFingerprint.method.addInstructions(0, "invoke-static {}, $bridge->clear()V")
+            PlayerViewFingerprint.method.addInstructions(
+                0, "invoke-static/range { p0 .. p1 }, $bridge->attach(Landroid/widget/FrameLayout;Ljava/lang/Object;)V",
+            )
+            return@execute
+        }
+
         // 1. Every player state: remember it, and swap in our timestamps when we have them.
         PlayerStateFingerprint.let {
             val moveResult = it.instructionMatches[1]

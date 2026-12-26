@@ -127,12 +127,16 @@ final class Overlay {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         root.setVisibility(View.VISIBLE);
+        enter(row);
+        startWatchdog();
+    }
+
+    static void enter(View row) {
         row.animate().cancel();
         boolean animate = motionEnabled();
         row.setAlpha(animate ? 0f : 1f);
-        row.setTranslationY(animate ? dp(activity, 8) : 0);
+        row.setTranslationY(animate ? dp(row.getContext(), 8) : 0);
         if (animate) row.animate().alpha(1f).translationY(0).setInterpolator(EASE_OUT).setDuration(280).start();
-        startWatchdog();
     }
 
     static void hide() {

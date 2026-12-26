@@ -218,19 +218,16 @@ The bundled libraries in `linux/` were built on Ubuntu 22.04 with `bash linux/bu
 
 ## Install: Android (Stremio app)
 
-1. Install [Morphe Manager](https://morphe.software) on the phone.
-2. Add this repository as a patch source: open **https://morphe.software/add-source?github=lazargugleta/stremio-skip-intro** on the phone, or in Morphe Manager go to **Sources → +** and paste `https://github.com/lazargugleta/stremio-skip-intro`.
-3. Pick **Stremio**, keep **Skip Intro** selected, and tap **Patch**. Use the Stremio phone app **2.6.1** (APK from [stremio.com/downloads](https://www.stremio.com/downloads)). Newer versions are listed as experimental until they're checked.
-4. Morphe installs the patched app in place of yours (Android needs the original uninstalled first). Sign in again afterwards.
+1. Install [Morphe Manager](https://morphe.software) on the phone and download the [official Android Mobile APK](https://www.stremio.com/downloads).
+2. [Add this patch source to Morphe](https://morphe.software/add-source?github=lazargugleta/stremio-skip-intro&app=com.stremio.one&name=Skip%20Intro%20for%20Stremio). You can also go to **Sources → +** and paste `https://github.com/lazargugleta/stremio-skip-intro`.
+3. Select **Stremio** and **Skip Intro**. Choose the matching phone APK and tap **Patch**. Check the versions listed by the current source before you start.
+4. Save any local settings and check your sign-in details before you replace the app. Morphe signs the patched APK with a different key. Android may require removing the original app first, which clears its local data. Install the patched copy, sign in and use the built-in player.
 
-**How it works:**
-- Stremio's Android player already has a Skip Intro / credits overlay. It's fed by `Player.introOutro` from Stremio's core, and it's shown only to Stremio Premium accounts.
-- The patch hooks the player's view model, so AniSkip / TheIntroDB times (looked up the same way as on desktop, including the anime id mapping) fill `introOutro` when Stremio has none.
-- Stremio's plain overlay is hidden, and Netflix-style buttons are drawn on top of the player instead:
-  - **Skip Intro** (or **Skip Recap**) for the whole intro.
-  - **Watch Credits** and **▶ Next Episode** at the credits. With binge watching on, Next Episode counts down for 10 s.
-- The buttons run Stremio's own seek and play-next actions.
-- Stremio's own Premium timestamps still need Premium: accounts without it only ever get the AniSkip / TheIntroDB times.
+**Phone versions**
+
+- **2.3.2** uses the Media3 player view. The button checks the current stream, ad state, duration and playback position on tap. **Skip Credits** seeks to the end of the credits range, preserving any marked scene after it. Stremio still handles the next episode.
+- **2.6.1** uses Stremio’s own seek and next-episode actions. **Watch Credits** cancels the ten-second countdown when binge watching is on. Other releases are experimental.
+- The patch uses AniSkip and TheIntroDB. Access to Stremio’s own premium data still requires a subscription. External players, TV and iOS are unsupported.
 
 **Upstream testing** on a Samsung Galaxy A06 (Android 16) with Stremio 2.6.1: intro skip, credits, and next episode.
 
@@ -326,7 +323,7 @@ SkipIntro.settings      // effective settings
 ```
 
 ## Known limitations
-- **Platforms:** Windows, macOS, Linux (Stremio Flatpak), Android phones (Stremio 2.6.1) and Stremio Enhanced. Not Android TV or iOS yet.
+- **Platforms:** Windows, macOS, Linux (Stremio Flatpak), Android phones (Stremio 2.3.2 and 2.6.1) and Stremio Enhanced. Not Android TV or iOS yet.
 - **Stremio updates:** in normal Stremio, the plugin depends on Stremio Web's shell message format. A Stremio update that changes that format would stop skipping from working, but playback itself would not be affected.
 - If no source has usable timestamps, open **Skip settings** to set them manually. Your edits stay local.
 - Stremio's CSS class names are hashed, so the plugin finds elements by class *substring* (`player-container`, `overlayHidden`). A big Stremio Web redesign could need selector updates.
