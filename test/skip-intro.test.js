@@ -13,7 +13,7 @@ function load(fetch) {
   const window = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
   const timers = [];
   vm.runInNewContext(source, {
-    window, fetch, AbortController, URLSearchParams, performance,
+    window, fetch, AbortController, URLSearchParams, TextDecoder, performance,
     document: { addEventListener() {}, removeEventListener() {}, createElement: element, getElementById: () => null, querySelector: () => null, head: element(), body: element(), documentElement: element() },
     location: { hash: '' }, localStorage: { getItem: () => null }, console: { log() {}, warn() {}, error() {} }, CustomEvent: class {},
     setTimeout: (run, ms) => timers.push({ run, ms }), clearTimeout() {}, setInterval: () => 0, clearInterval() {}, requestAnimationFrame() {},
@@ -41,16 +41,17 @@ test('IMDb lookup uses the compact anime map when the full download fails', asyn
 });
 
 /** The start of a Matroska file with these chapter times (seconds). */
-function mkv(starts) {
+function mkv(starts, titles = []) {
   const el = (id, body) => {
     const size = Buffer.alloc(4);
     size.writeUInt32BE((0x10000000 | body.length) >>> 0);
     return Buffer.concat([Buffer.from(id, 'hex'), size, body]);
   };
-  const atoms = starts.map((s) => {
+  const atoms = starts.map((s, i) => {
     const ns = Buffer.alloc(8);
     ns.writeBigUInt64BE(BigInt(Math.round(s * 1e9)));
-    return el('b6', el('91', ns));
+    const title = titles[i] ? el('80', el('85', Buffer.from(titles[i]))) : Buffer.alloc(0);
+    return el('b6', Buffer.concat([el('91', ns), title]));
   });
   const chapters = el('1043a770', el('45b9', Buffer.concat(atoms)));
   return new Uint8Array(Buffer.concat([el('1a45dfa3', Buffer.alloc(4)), el('18538067', Buffer.concat([chapters, el('1f43b675', Buffer.alloc(16))]))]));
@@ -80,6 +81,29 @@ test('other and broken files have no chapters', () => {
   assert.equal(parseMkvChapters(new Uint8Array([0, 0, 0, 32, 102, 116, 121, 112])).length, 0);
   const file = mkv([0, 46, 211]);
   for (let n = 0; n < file.length; n++) parseMkvChapters(file.slice(0, n)); // cut anywhere: no exception
+});
+
+test('named chapters work offline and keep multiple sponsor breaks across the episode', async () => {
+  const bytes = mkv([0, 25, 90, 200, 226, 750, 795, 910, 980],
+    ['Previously on…', 'OP', 'Story', '[SponsorBlock] Sponsor', 'Story', 'Commercial', 'Story', 'ED', '次回予告']);
+  const { plugin } = load(async (url) => {
+    assert.equal(url, info.streamUrl);
+    return new Response(bytes, { status: 206 });
+  });
+  plugin.settings.si_aniskip = plugin.settings.si_tidb = false;
+  const { segments } = await plugin._internals.resolveSegments(info, 1000);
+  assert.deepEqual(plain(segments.map((s) => [s.type, s.start, s.end])), [
+    ['recap', 0, 25], ['intro', 25, 90], ['commercial', 200, 226], ['commercial', 750, 795],
+    ['outro', 910, 980], ['preview', 980, 1000],
+  ]);
+  plugin.settings.si_chapters = false;
+  assert.equal((await plugin._internals.resolveSegments(info, 1000)).segments.length, 0);
+});
+test('chapter detection uses explicit ends, avoids partial words and rejects overlong intros', () => {
+  const atoms = [{ start: 0, title: 'Opening the door' }, { start: 10, title: 'Intro' },
+    { start: 401, title: 'Ad', end: 426 }, { start: 640, title: 'Red' }];
+  const result = load().plugin._internals.chapterSegments(atoms, atoms.map((a) => a.start), 700);
+  assert.deepEqual(plain(result), [{ type: 'commercial', start: 401, end: 426, source: 'Chapter' }]);
 });
 
 test('times move to the chapters when the file opens with a recap', async () => {
