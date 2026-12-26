@@ -8,14 +8,27 @@ import re
 import struct
 import subprocess
 import sys
+import unicodedata
 
 
 STEP = 1365 / 11025  # seconds between Chromaprint features
 TITLES = {
-    "intro": r"intro|op\d*|opening(?: theme| credits)?|title sequence|オープニング",
-    "outro": r"ed\d*|ending(?: theme| credits)?|(?:end |closing )?credits|エンディング",
-    "preview": r"preview|next (?:episode|time)(?: preview)?|次回予告",
-    "recap": r"recap|previously on.*|前回のあらすじ",
+    "intro": (r"intro|op[0-9]*|opening(?: credits| theme| titles| sequence)?|title sequence|main titles|"
+              r"vorspann|générique(?: de début)?|cabecera|créditos iniciales|sigla(?: iniziale)?|titoli di testa|abertura|créditos de abertura|"
+              r"uvodna [šs]pica|уводна шпица|czołówka|заставка|начальные титры|"
+              r"オープニング(?:テーマ)?|片[头頭]曲?|오프닝"),
+    "outro": (r"outro|ed[0-9]*|ending(?: credits| theme)?|(?:end |closing )?credits|(?:end|closing) titles|"
+              r"abspann|générique de fin|créditos finales|sigla finale|titoli di coda|créditos finais|encerramento|"
+              r"odjavna [šs]pica|одјавна шпица|napisy końcowe|финальные титры|конечные титры|"
+              r"エンディング(?:テーマ)?|片尾曲?|엔딩"),
+    "recap": (r"recap|previously|(?:previously on|last time on|bisher bei|précédemment dans|anteriormente en|anteriormente em)(?: .+)?|"
+              r"was bisher geschah|précédemment|en el episodio anterior|en capítulos anteriores|nelle puntate precedenti|no episódio anterior|"
+              r"u prethodnoj epizodi|у претходној епизоди|prethodno|претходно|w poprzednim odcinku|в предыдущих сериях|"
+              r"前回のあらすじ|前情提要|지난 이야기"),
+    "preview": (r"preview|next (?:episode|time)(?: preview)?|next time on .+|"
+              r"vorschau|in der nächsten folge|dans le prochain épisode|au prochain épisode|en el próximo episodio|nel prossimo episodio|no próximo episódio|"
+              r"u sl(?:e|je)de[ćc]oj epizodi|у следећој епизоди|w następnym odcinku|в следующей серии|"
+              r"次回予告|下集[预預]告|다음 이야기"),
     "commercial": r"(?:ads?|ad break|commercials?|sponsor(?:ed segment)?|self[- ]promo(?:tion)?)(?: \d+)?",
 }
 
@@ -43,12 +56,13 @@ def chapter_pattern(value):
 
 
 def chapters(metadata, duration, custom=()):
-    patterns = [*custom, *TITLES.items()]
     for chapter in metadata.get("chapters", []):
         title = re.sub(r"^\[SponsorBlock\]\s*", "", chapter.get("tags", {}).get("title", "").strip(), flags=re.I)
         start, end = float(chapter["start_time"]), min(duration, float(chapter["end_time"]))
-        for kind, pattern in patterns:
-            if re.fullmatch(pattern, title, re.I) and 0 <= start and 3 <= end - start <= (900 if kind == "outro" else 180):
+        name = " ".join(unicodedata.normalize("NFKC", title).rstrip("\0 .…!:").split())
+        for kind, pattern in [*custom, *TITLES.items()]:
+            text = title if (kind, pattern) in custom else name
+            if re.fullmatch(pattern, text, re.I) and 0 <= start and 3 <= end - start <= (900 if kind == "outro" else 180):
                 yield dict(type=kind, start=start, end=end)
                 break
 
@@ -288,7 +302,7 @@ def scan(args):
         stat = path.stat()
         sidecar = path.with_suffix(".srt")
         sub_time = sidecar.stat().st_mtime_ns if args.captions and sidecar.is_file() else None
-        key = json.dumps([str(path.resolve()), stat.st_size, stat.st_mtime_ns, args.language,
+        key = json.dumps([2, str(path.resolve()), stat.st_size, stat.st_mtime_ns, args.language,
                           args.movie, args.no_audio, args.percent, args.max_intro, args.max_credits, args.minimum,
                           args.visual, args.movie_credits, args.black_only, args.keyframes,
                           args.captions, args.black_frames, sub_time, args.chapter])

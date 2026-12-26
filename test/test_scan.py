@@ -1,4 +1,5 @@
 from argparse import ArgumentTypeError, Namespace
+from pathlib import Path
 import random
 import unittest
 
@@ -42,6 +43,16 @@ class ScanTests(unittest.TestCase):
         rows = [dict(start_time="10", end_time="28", tags={"title": "[SponsorBlock] Sponsor"}),
                 dict(start_time="28", end_time="350", tags={"title": "OP"})]
         self.assertEqual(list(chapters({"chapters": rows}, 350)), [dict(type="commercial", start=10, end=28)])
+
+    def test_translated_chapter_names(self):
+        names = Path(__file__).with_name("chapter-names.tsv").read_text(encoding="utf-8")
+        for row in names.splitlines():
+            locale, *titles = row.split("\t")
+            rows = [{"tags": {"title": title}, "start_time": 0, "end_time": 30} for title in titles]
+            types = [s["type"] for s in chapters({"chapters": rows}, 90)]
+            self.assertEqual(types, ["intro", "recap", "outro", "preview"], locale)
+        partial = {"tags": {"title": "Opening the door"}, "start_time": 0, "end_time": 12}
+        self.assertFalse(list(chapters({"chapters": [partial]}, 90)))
 
     def test_custom_chapter_patterns_match_once_and_preserve_bounds(self):
         rules = [chapter_pattern(r"intro=Vorspann(?: \d+)?"), chapter_pattern("recap=Intro")]

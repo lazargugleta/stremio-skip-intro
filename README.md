@@ -2,7 +2,7 @@
 
 **[Install this community fork](https://lazargugleta.github.io/stremio-skip-intro/)** · [Original project](https://github.com/OsamuDazai666/stremio-skip-intro)
 
-Desktop **0.4.0** [scans playback automatically](#automatic-playback-scans), including videos outside Jellyfin. It can [use Jellyfin timings automatically](#automatic-jellyfin-timings) or use [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). [Android **0.2.0**](https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.2.0) supports 2.3.2 and 2.6.1 phone APKs and reads named chapters automatically. The timing editor and library tools are for desktop.
+Desktop **0.4.1** [scans playback automatically](#automatic-playback-scans), including videos outside Jellyfin. It can [use Jellyfin timings automatically](#automatic-jellyfin-timings) or use [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). [Android **0.2.0**](https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.2.0) supports 2.3.2 and 2.6.1 phone APKs and reads named chapters automatically. The timing editor and library tools are for desktop.
 
 The desktop installers share the original install location. Run this fork’s installer to switch updates to this repository. Use only one version at a time.
 
@@ -87,7 +87,11 @@ Use `--language jpn` to prefer a Japanese track, `--specials` to include season 
 
 ### Chapter names in your library
 
-Use `--chapter "intro=Vorspann" --chapter "outro=Abspann|Schlussmusik"` to recognize other chapter names. Each rule matches a whole title with a case-insensitive Python regular expression. The scanner tries your rules in order before the built-in names. Choose `intro`, `outro`, `recap`, `preview` or `commercial`. Duration checks still apply.
+The player and local scanner recognize full chapter titles in English, Chinese, French, German, Italian, Japanese, Korean, Polish, Portuguese, Russian, Serbian and Spanish. For example, **Opening**, **Previously on…**, **Next time**, **Uvodna špica** and **Одјавна шпица** are built in. See [the shared chapter examples](test/chapter-names.tsv). A title such as “Opening the door” stays part of the story.
+
+The Android player reads the same labels starting with patch 0.2.1. Stremio 2.3.2 can also show **Skip Preview** and a separate recap before the opening. The 2.6.1 player uses its native actions.
+
+Use `--chapter "intro=Opening Song" --chapter "outro=Schlussmusik"` to recognize other chapter names. Each rule matches a whole title with a case-insensitive Python regular expression. The scanner tries your rules in order before the built-in names. Choose `intro`, `outro`, `recap`, `preview` or `commercial`. Duration checks still apply.
 
 ### Credits with a scene in the middle
 

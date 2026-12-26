@@ -94,8 +94,7 @@ public final class Media3 {
                 if (target == tapped) api.getMethod("seekTo", long.class).invoke(player, target);
                 return false;
             }
-            String label = target == times.outroEndMs ? "Skip Credits" : times.introIsRecap ? "Skip Recap" : "Skip Intro";
-            show(view, label, target);
+            show(view, times.label(target), target);
             return true;
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             return false;

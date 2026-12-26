@@ -35,6 +35,7 @@ final class Lookup {
     /** Times in milliseconds; -1 when absent. */
     static final class Times {
         long introStartMs = -1, introEndMs = -1, outroStartMs = -1, outroEndMs = -1, durationMs;
+        long recapStartMs = -1, recapEndMs = -1, previewStartMs = -1, previewEndMs = -1;
         /** The intro range is a recap ("previously on"), with no opening after it. */
         boolean introIsRecap;
         /** A source failed, so look again after this time, which may find more; 0 when all answered. */
@@ -42,16 +43,26 @@ final class Lookup {
         String source = "";
 
         boolean isEmpty() {
-            return introStartMs < 0 && outroStartMs < 0;
+            return introStartMs < 0 && outroStartMs < 0 && previewStartMs < 0;
         }
 
         long targetAt(long position, long duration) {
             if (position < 0 || duration <= 0 || Math.abs(durationMs - duration) > SAME_DURATION_MS) return -1;
+            if (recapStartMs >= 0 && position >= recapStartMs && position < recapEndMs - 500
+                && recapEndMs <= duration) return recapEndMs;
             if (introStartMs >= 0 && position >= introStartMs && position < introEndMs - 500
                 && introEndMs <= duration) return introEndMs;
             if (outroStartMs >= 0 && position >= outroStartMs && position < outroEndMs - 500
                 && outroEndMs <= duration) return outroEndMs;
+            if (previewStartMs >= 0 && position >= previewStartMs && position < previewEndMs - 500
+                && previewEndMs <= duration) return previewEndMs;
             return -1;
+        }
+
+        String label(long target) {
+            if (target == previewEndMs) return "Skip Preview";
+            if (target == outroEndMs) return "Skip Credits";
+            return target == recapEndMs || introIsRecap ? "Skip Recap" : "Skip Intro";
         }
 
         @Override
@@ -356,12 +367,13 @@ final class Lookup {
      * Stremio's player has one intro range and one credits start. A recap right before the opening
      * becomes part of the intro, so one press skips both. Without an opening, the recap is the intro.
      */
-    private static Times toTimes(Map<String, Segment> segs, long durationMs) {
+    static Times toTimes(Map<String, Segment> segs, long durationMs) {
         Times t = new Times();
         t.durationMs = durationMs;
         Segment intro = segs.get("intro");
         Segment recap = segs.get("recap");
         Segment outro = segs.get("outro");
+        Segment preview = segs.get("preview");
         StringBuilder source = new StringBuilder();
 
         double start = -1, end = -1;
@@ -370,6 +382,10 @@ final class Lookup {
             end = intro.end;
             source.append(intro.source);
             if (recap != null && recap.end <= intro.start + 1 && intro.start - recap.end <= 5) start = recap.start;
+            else if (recap != null && recap.end < intro.start) {
+                t.recapStartMs = Math.round(recap.start * 1000);
+                t.recapEndMs = Math.round(recap.end * 1000);
+            }
         } else if (recap != null) {
             start = recap.start;
             end = recap.end;
@@ -380,9 +396,14 @@ final class Lookup {
             t.introStartMs = Math.round(start * 1000);
             t.introEndMs = Math.round(end * 1000);
         }
+        if (preview != null) {
+            t.previewStartMs = Math.round(preview.start * 1000);
+            t.previewEndMs = Math.round(preview.end * 1000);
+        }
         if (outro != null) {
             t.outroStartMs = Math.round(outro.start * 1000);
             t.outroEndMs = Math.round(outro.end * 1000);
+            if (t.previewStartMs > t.outroStartMs) t.outroEndMs = Math.min(t.outroEndMs, t.previewStartMs);
             if (source.length() > 0 && !source.toString().equals(outro.source)) source.append(" + ");
             if (!source.toString().equals(outro.source)) source.append(outro.source);
         }

@@ -1,13 +1,36 @@
 package io.github.osamudazai666.skipintro;
 
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
 /** Named Matroska chapters and the boundaries used to align TheIntroDB. */
 final class Chapters {
     private static final int HEAD_BYTES = 512 * 1024;
+    private static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+    private static final Pattern INTRO = Pattern.compile(
+        "intro|op[0-9]*|opening(?: credits| theme| titles| sequence)?|title sequence|main titles|" +
+        "vorspann|générique(?: de début)?|cabecera|créditos iniciales|sigla(?: iniziale)?|titoli di testa|abertura|créditos de abertura|" +
+        "uvodna [šs]pica|уводна шпица|czołówka|заставка|начальные титры|" +
+        "オープニング(?:テーマ)?|片[头頭]曲?|오프닝", FLAGS);
+    private static final Pattern OUTRO = Pattern.compile(
+        "outro|ed[0-9]*|ending(?: credits| theme)?|(?:end |closing )?credits|(?:end|closing) titles|" +
+        "abspann|générique de fin|créditos finales|sigla finale|titoli di coda|créditos finais|encerramento|" +
+        "odjavna [šs]pica|одјавна шпица|napisy końcowe|финальные титры|конечные титры|" +
+        "エンディング(?:テーマ)?|片尾曲?|엔딩", FLAGS);
+    private static final Pattern RECAP = Pattern.compile(
+        "recap|previously|(?:previously on|last time on|bisher bei|précédemment dans|anteriormente en|anteriormente em)(?: .+)?|" +
+        "was bisher geschah|précédemment|en el episodio anterior|en capítulos anteriores|nelle puntate precedenti|no episódio anterior|" +
+        "u prethodnoj epizodi|у претходној епизоди|prethodno|претходно|w poprzednim odcinku|в предыдущих сериях|" +
+        "前回のあらすじ|前情提要|지난 이야기", FLAGS);
+    private static final Pattern PREVIEW = Pattern.compile(
+        "preview|next (?:episode|time)(?: preview)?|next time on .+|" +
+        "vorschau|in der nächsten folge|dans le prochain épisode|au prochain épisode|en el próximo episodio|nel prossimo episodio|no próximo episódio|" +
+        "u sl(?:e|je)de[ćc]oj epizodi|у следећој епизоди|w następnym odcinku|в следующей серии|" +
+        "次回予告|下集[预預]告|다음 이야기", FLAGS);
     private final TreeMap<Double, Chapter> chapters = new TreeMap<>();
 
     private static final class Chapter {
@@ -37,17 +60,24 @@ final class Chapters {
         return new ArrayList<>(chapters.keySet());
     }
 
+    static String typeOf(String title) {
+        String name = Normalizer.normalize(title, Normalizer.Form.NFKC).trim()
+            .replaceAll("[\\s.…!:]+$", "").replaceAll("\\s+", " ");
+        if (INTRO.matcher(name).matches()) return "intro";
+        if (OUTRO.matcher(name).matches()) return "outro";
+        if (RECAP.matcher(name).matches()) return "recap";
+        if (PREVIEW.matcher(name).matches()) return "preview";
+        return null;
+    }
+
     List<Lookup.Segment> named(double duration) {
         List<Lookup.Segment> out = new ArrayList<>();
         for (Chapter c : chapters.values()) {
-            String type;
-            if (c.title.matches("(?i)op\\d*|opening( credits| theme)?|intro|title sequence|オープニング")) type = "intro";
-            else if (c.title.matches("(?i)ed\\d*|ending( credits| theme)?|(end |closing )?credits|エンディング")) type = "outro";
-            else if (c.title.matches("(?i)recap|previously on( .+|…|\\.{3})?|前回のあらすじ")) type = "recap";
-            else continue;
+            String type = typeOf(c.title);
+            if (type == null) continue;
             boolean credits = type.equals("outro");
             Double next = chapters.higherKey(c.start);
-            double end = c.end >= 0 ? c.end : next != null ? next : credits ? duration : -1;
+            double end = c.end >= 0 ? c.end : next != null ? next : (credits || type.equals("preview")) ? duration : -1;
             if (end > duration + 1 || end - c.start < 3 || end - c.start > (credits ? 900 : 180)) continue;
             out.add(new Lookup.Segment(type, c.start, Math.min(end, duration), "Chapter", 1));
         }
