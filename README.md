@@ -20,6 +20,8 @@ On desktop, select the double arrow in the player bar to open **Skip settings**.
 
 **Edit skip times** shows seconds for this video. Select a type and enter both times, or use **Now** at each boundary. Save or remove a row to override that type for this video ID and runtime. **Rescan** keeps your corrections. **Restore automatic** clears the override for the selected type.
 
+Select **Only use my edits for this video** to hide all automatic and imported results for this cut, even after a rescan. If you have no edits, this hides every skip button for this video. Clear the checkbox to use automatic times again.
+
 Two optional detection settings start off. **Find recaps and previews in subtitle files** reads SRT, WebVTT, ASS or SSA files added while the episode is playing. A “Previously on” cue needs an intro or opening theme marker to identify where the recap ends. A “Next time on” cue must be near the end. Subtitle text stays in the player. **Treat short anime tails as previews** estimates a preview if 10–60 seconds remain after the credits of a mapped anime episode. Leave this off to protect post-credit scenes. Disable **Skip the preview with credits** to keep separate buttons.
 
 To reuse Intro Skipper results, run this command from a clone with Python 3.10 or later. Replace the URL with your Jellyfin HTTPS address, or use `http://127.0.0.1:8096` on the server. Enter the token at the hidden prompt. Keep it out of the browser and command line.
