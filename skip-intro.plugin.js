@@ -1173,7 +1173,6 @@
 #skipintro-root .si-primary .si-fill{background:#7242cd}
 #skipintro-root .si-label,#skipintro-root .si-icon{position:relative;z-index:1}
 #skipintro-root .si-icon{width:1.16em;height:1.16em;flex:none}
-#skipintro-root .si-ghost .si-icon{color:#d5c5ff}
 #skipintro-toast{position:absolute;left:50%;top:12%;z-index:2147483000;transform:translate(-50%,-6px);opacity:0;pointer-events:none;
   padding:.65em 1.1em;border-radius:.85em;background:rgba(19,18,30,.86);color:#fff;font:600 clamp(13px,1vw,18px) system-ui,"Segoe UI",Roboto,Arial,sans-serif;
   transition:opacity .25s ease,transform .25s ease}
@@ -1800,7 +1799,7 @@
           id: id + (auto ? '#auto' : ''),
           auto,
           buttons: [
-            { label: 'Skip Credits', kind: 'ghost', icon: 'skip', countdown: auto ? countdown : null, onClick: skipCredits },
+            { label: 'Skip Credits', kind: 'ghost', countdown: auto ? countdown : null, onClick: skipCredits },
             { label: 'Next Episode', kind: 'primary', icon: 'play', isDefault: true, onClick: next },
           ],
         };
@@ -1812,7 +1811,7 @@
       return {
         id: id + (auto ? '#auto' : ''),
         auto,
-        buttons: [{ label: LABELS[seg.type], kind: 'ghost', icon: 'skip', countdown: auto ? countdown : null, onClick: skip }],
+        buttons: [{ label: LABELS[seg.type], kind: 'ghost', countdown: auto ? countdown : null, onClick: skip }],
       };
     },
 

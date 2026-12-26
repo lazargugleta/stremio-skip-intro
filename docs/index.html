@@ -131,7 +131,6 @@
     transition: background-color .18s ease, border-color .18s ease, transform .2s cubic-bezier(.2,.8,.2,1); }
   .sbtn:active { transform: scale(.97); transition-duration: .09s; }
   .sbtn svg { width: 1.16em; height: 1.16em; }
-  .sbtn.ghost svg { color: #d5c5ff; }
   .sbtn.ghost, .pill.ghost { color: #fff; background: rgba(19,18,30,.86); border: 1px solid rgba(255,255,255,.46); }
   .sbtn.ghost:hover { background: #322e46; border-color: rgba(255,255,255,.8); }
   .sbtn.solid, .pill.solid { color: #171423; background: #faf9ff; border: 1px solid transparent; }
@@ -711,7 +710,7 @@
     skips.classList.toggle('on', !!key);
     if (!key) { skips.innerHTML = ''; if (hadFocus) pp.focus(); return; }
     if (key === 'intro') {
-      skips.innerHTML = '<button class="sbtn ghost" type="button" data-a="skip"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="m5 5 7 7-7 7m8-14 7 7-7 7"/></svg>Skip Intro</button>';
+      skips.innerHTML = '<button class="sbtn ghost" type="button" data-a="skip">Skip Intro</button>';
     } else {
       skips.innerHTML = '<button class="sbtn ghost" type="button" data-a="watch">Watch Credits</button>' +
         '<button class="sbtn solid" type="button" data-a="next">' + ICON_NEXT + 'Next Episode</button>';
