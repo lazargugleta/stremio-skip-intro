@@ -44,6 +44,14 @@ The scanner checks named chapters and compares audio within each season. It need
 
 Use `--language jpn` to prefer a Japanese track, `--specials` to include season zero, or `--no-audio` to skip fingerprinting. Use `--movie` with one movie file for chapter detection. Run `--help` for duration and window limits. The optional private cache contains file paths and fingerprints. Reuse it with a new output path (`-o new-times.json`) to scan only changed files, or add `--rescan` to rebuild. Keep a separate cache for each series.
 
+### Credits with a scene in the middle
+
+```sh
+python tools/scan_times.py tt1234567 "/media/Example.mkv" --movie --visual -o movie-times.json
+```
+
+`--visual` samples the end of episodes or movies twice a second. It looks for sustained rows of text over a dark or uniform colored background. Separate runs produce separate credit segments, so you can keep a scene between them. Use `--black-only` for dark backgrounds only. `--keyframes` adjusts detected boundaries to nearby keyframes and can take longer. The default scan limits are 450 seconds for episodes and 900 for movies. Credits over live action may be missed. Check for false matches on text-heavy scenes.
+
 ## Subtitles (Windows)
 
 A second, separate plugin, `subtitles.plugin.js`. It adds an **Add subtitles** button to the player bar, which works even when the stream has no subtitles:
