@@ -13,21 +13,21 @@ public final class PhoneChecks {
     public static void main(String[] args) throws Exception {
         Lookup.Times times = new Lookup.Times();
         times.durationMs = 200000;
-        assert times.targetAt(12000, 200000) == -1;
+        assert times.target(times.typeAt(12000, 200000)) == -1;
 
         times.introStartMs = 10000;
         times.introEndMs = 40000;
         times.outroStartMs = 160000;
         times.outroEndMs = 190000;
-        assert times.targetAt(9999, 200000) == -1;
-        assert times.targetAt(10000, 200000) == 40000;
-        assert times.targetAt(39500, 200000) == -1;
-        assert times.targetAt(170000, 200000) == 190000; // Leave the scene after the credits.
-        assert times.targetAt(190001, 200000) == -1;
-        assert times.targetAt(12000, 0) == -1;
-        assert times.targetAt(12000, 204000) == -1;
+        assert times.target(times.typeAt(9999, 200000)) == -1;
+        assert times.target(times.typeAt(10000, 200000)) == 40000;
+        assert times.target(times.typeAt(39500, 200000)) == -1;
+        assert times.target(times.typeAt(170000, 200000)) == 190000; // Leave the scene after the credits.
+        assert times.target(times.typeAt(190001, 200000)) == -1;
+        assert times.target(times.typeAt(12000, 0)) == -1;
+        assert times.target(times.typeAt(12000, 204000)) == -1;
         times.outroEndMs = 201000;
-        assert times.targetAt(170000, 200000) == -1;
+        assert times.target(times.typeAt(170000, 200000)) == -1;
 
         // An opening without an end stops at the next chapter. Never guess the end of a lone intro.
         String header = "1a45dfa38018538067ff1043a770ff45b9ff";
@@ -59,14 +59,47 @@ public final class PhoneChecks {
             new Lookup.Segment("outro", 140, 195, "Chapter", 1),
             new Lookup.Segment("preview", 170, 185, "Chapter", 1));
         Lookup.Times cues = Lookup.toTimes(Lookup.merge(List.of(segments), 200), 200000);
-        assert cues.targetAt(10000, 200000) == 15000;
-        assert "Skip Recap".equals(cues.label(15000));
-        assert cues.targetAt(40000, 200000) == 60000;
-        assert cues.targetAt(160000, 200000) == 170000;
-        assert cues.targetAt(172000, 200000) == 185000;
-        assert "Skip Preview".equals(cues.label(185000));
+        assert cues.target(cues.typeAt(10000, 200000)) == 15000;
+        assert "Skip Recap".equals(SegmentActions.label(cues.typeAt(10000, 200000)));
+        assert cues.target(cues.typeAt(40000, 200000)) == 60000;
+        assert cues.target(cues.typeAt(160000, 200000)) == 170000;
+        assert cues.target(cues.typeAt(172000, 200000)) == 185000;
+        assert "Skip Preview".equals(SegmentActions.label(cues.typeAt(172000, 200000)));
         checkPauses();
         checkComparison();
+        checkActions(cues);
+    }
+
+    private static void checkActions(Lookup.Times cues) {
+        SegmentActions actions = new SegmentActions();
+        int intro = cues.typeAt(40000, 200000);
+        int credits = cues.typeAt(160000, 200000);
+        assert !actions.automatic(intro, cues) && SegmentActions.enabled(intro);
+        List<Lookup.Segment> adjacent = List.of(
+            new Lookup.Segment("recap", 0, 15, "Chapter", 1),
+            new Lookup.Segment("intro", 15, 60, "Chapter", 1));
+        var segments = Lookup.merge(List.of(adjacent), 200);
+        assert Lookup.toTimes(segments, 200000).introStartMs == 0;
+        SegmentActions.configure("Auto,Off,Auto,Button");
+        Lookup.Times split = Lookup.toTimes(segments, 200000);
+        assert split.introStartMs == 15000 && split.recapEndMs == 15000;
+        assert !SegmentActions.enabled(split.typeAt(12000, 200000));
+        assert actions.automatic(split.typeAt(16000, 200000), split);
+        assert !actions.automatic(cues.typeAt(172000, 200000), cues);
+        Lookup.Times inferred = new Lookup.Times(cues);
+        inferred.matchedIntro = inferred.matchedCredits = true;
+        assert !actions.automatic(intro, new Lookup.Times(inferred));
+        assert !actions.automatic(credits, inferred);
+        assert actions.automatic(intro, cues);
+        actions.skipped(intro);
+        assert !actions.automatic(intro, cues);
+        assert actions.automatic(credits, cues);
+        assert new SegmentActions().automatic(intro, cues);
+        SegmentActions.configure("Off,Off,Off,Off");
+        assert SegmentActions.allOff();
+        SegmentActions.configure("invalid,Auto,Button,Button");
+        assert SegmentActions.allOff();
+        SegmentActions.configure("Button,Button,Button,Button");
     }
 
     private static void checkPauses() {

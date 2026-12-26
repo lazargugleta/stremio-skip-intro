@@ -38,6 +38,7 @@ final class Lookup {
         long recapStartMs = -1, recapEndMs = -1, previewStartMs = -1, previewEndMs = -1;
         /** The intro range is a recap ("previously on"), with no opening after it. */
         boolean introIsRecap;
+        boolean matchedIntro, matchedCredits;
         /** A source failed, so look again after this time, which may find more; 0 when all answered. */
         long retryAfterMs;
         String source = "";
@@ -49,6 +50,8 @@ final class Lookup {
             introStartMs = other.introStartMs;
             introEndMs = other.introEndMs;
             introIsRecap = other.introIsRecap;
+            matchedIntro = other.matchedIntro;
+            matchedCredits = other.matchedCredits;
             outroStartMs = other.outroStartMs;
             outroEndMs = other.outroEndMs;
             recapStartMs = other.recapStartMs;
@@ -63,23 +66,27 @@ final class Lookup {
             return introStartMs < 0 && outroStartMs < 0 && previewStartMs < 0;
         }
 
-        long targetAt(long position, long duration) {
+        int typeAt(long position, long duration) {
             if (position < 0 || duration <= 0 || Math.abs(durationMs - duration) > SAME_DURATION_MS) return -1;
             if (recapStartMs >= 0 && position >= recapStartMs && position < recapEndMs - 500
-                && recapEndMs <= duration) return recapEndMs;
+                && recapEndMs <= duration) return SegmentActions.RECAP;
             if (introStartMs >= 0 && position >= introStartMs && position < introEndMs - 500
-                && introEndMs <= duration) return introEndMs;
+                && introEndMs <= duration) return introIsRecap ? SegmentActions.RECAP : SegmentActions.INTRO;
             if (outroStartMs >= 0 && position >= outroStartMs && position < outroEndMs - 500
-                && outroEndMs <= duration) return outroEndMs;
+                && outroEndMs <= duration) return SegmentActions.CREDITS;
             if (previewStartMs >= 0 && position >= previewStartMs && position < previewEndMs - 500
-                && previewEndMs <= duration) return previewEndMs;
+                && previewEndMs <= duration) return SegmentActions.PREVIEW;
             return -1;
         }
 
-        String label(long target) {
-            if (target == previewEndMs) return "Skip Preview";
-            if (target == outroEndMs) return "Skip Credits";
-            return target == recapEndMs || introIsRecap ? "Skip Recap" : "Skip Intro";
+        long target(int type) {
+            switch (type) {
+                case SegmentActions.INTRO: return introEndMs;
+                case SegmentActions.RECAP: return introIsRecap ? introEndMs : recapEndMs;
+                case SegmentActions.CREDITS: return outroEndMs;
+                case SegmentActions.PREVIEW: return previewEndMs;
+                default: return -1;
+            }
         }
 
         @Override
@@ -400,10 +407,12 @@ final class Lookup {
             start = intro.start;
             end = intro.end;
             source.append(intro.source);
-            if (recap != null && recap.end <= intro.start + 1 && intro.start - recap.end <= 5) start = recap.start;
-            else if (recap != null && recap.end < intro.start) {
-                t.recapStartMs = Math.round(recap.start * 1000);
-                t.recapEndMs = Math.round(recap.end * 1000);
+            if (recap != null && recap.start < intro.start && recap.end <= intro.start + 1) {
+                if (intro.start - recap.end <= 5 && SegmentActions.joinRecap()) start = recap.start;
+                else {
+                    t.recapStartMs = Math.round(recap.start * 1000);
+                    t.recapEndMs = Math.round(Math.min(recap.end, intro.start) * 1000);
+                }
             }
         } else if (recap != null) {
             start = recap.start;

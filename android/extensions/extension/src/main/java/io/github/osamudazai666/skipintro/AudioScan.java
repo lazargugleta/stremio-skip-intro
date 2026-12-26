@@ -3,6 +3,7 @@ package io.github.osamudazai666.skipintro;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.os.Process;
+import android.os.SystemClock;
 
 import java.io.IOException;
 import java.util.Objects;
@@ -25,6 +26,7 @@ public final class AudioScan implements Runnable {
     private final PlayerInfo info;
     private final Lookup.Times original;
     private final boolean credits;
+    private final long startedMs = SystemClock.elapsedRealtime();
     private volatile Lookup.Times found;
     private volatile AudioSource source;
     private Future<?> task;
@@ -79,8 +81,17 @@ public final class AudioScan implements Runnable {
         return result == null ? original : result;
     }
 
-    private boolean eligible(long end) {
-        return quiet && end >= 3000 && end < original.durationMs - 3000;
+    private boolean eligible(int type, long end) {
+        return quiet && SegmentActions.enabled(type) && end >= 3000 && end < original.durationMs - 3000;
+    }
+
+    // Give a pending pause check a chance when an opening starts at zero. Manual taps
+    // stay immediate. A slow source must not hold up automatic skipping indefinitely.
+    static boolean checkingPause(Lookup.Times times, int type, long end) {
+        AudioScan scan = current;
+        return scan != null && scan.original == times && scan.eligible(type, end)
+            && SystemClock.elapsedRealtime() - scan.startedMs < 2500
+            && (scan.task == null || !scan.task.isDone());
     }
 
     @Override public void run() {
@@ -91,26 +102,31 @@ public final class AudioScan implements Runnable {
             ConnectivityManager network = app.getSystemService(ConnectivityManager.class);
             if (network == null || network.isActiveNetworkMetered()) return;
             AudioHistory history = compare ? AudioHistory.forVideo(app.getCacheDir(), VideoId.parse(info)) : null;
-            boolean intro = history != null && (original.introStartMs < 0 || credits && original.introIsRecap);
+            boolean intro = history != null && SegmentActions.enabled(SegmentActions.INTRO)
+                && (original.introStartMs < 0 || credits && original.introIsRecap);
             // The older player's credits control jumps to the next episode. Never link an estimate to it.
-            boolean outro = history != null && credits && original.outroStartMs < 0;
-            boolean early = eligible(original.introEndMs) || credits && eligible(original.recapEndMs);
-            boolean late = credits && (eligible(original.outroEndMs) || eligible(original.previewEndMs));
-            if (!intro && !outro && !early && !late) return;
+            boolean outro = history != null && credits && original.outroStartMs < 0
+                && SegmentActions.enabled(SegmentActions.CREDITS);
+            boolean opening = eligible(original.introIsRecap ? SegmentActions.RECAP : SegmentActions.INTRO,
+                original.introEndMs);
+            boolean recap = credits && eligible(SegmentActions.RECAP, original.recapEndMs);
+            boolean ending = credits && eligible(SegmentActions.CREDITS, original.outroEndMs);
+            boolean preview = credits && eligible(SegmentActions.PREVIEW, original.previewEndMs);
+            if (!intro && !outro && !opening && !recap && !ending && !preview) return;
             try (AudioSource file = new AudioSource(info.streamUrl, network);
                  AudioDecoder decoder = new AudioDecoder(file)) {
                 source = file;
                 if (current != this || !decoder.open(original.durationMs)) return;
                 Lookup.Times result = new Lookup.Times(original);
-                if (early) {
-                    result.introEndMs = pause(decoder, result.introStartMs, result.introEndMs);
-                    if (credits) result.recapEndMs = pause(decoder, result.recapStartMs, result.recapEndMs);
+                if (opening || recap) {
+                    if (opening) result.introEndMs = pause(decoder, result.introStartMs, result.introEndMs);
+                    if (recap) result.recapEndMs = pause(decoder, result.recapStartMs, result.recapEndMs);
                     found = new Lookup.Times(result);
                 }
                 if (intro && match(decoder, history, result, true)) found = new Lookup.Times(result);
-                if (late) {
-                    result.outroEndMs = pause(decoder, result.outroStartMs, result.outroEndMs);
-                    result.previewEndMs = pause(decoder, result.previewStartMs, result.previewEndMs);
+                if (ending || preview) {
+                    if (ending) result.outroEndMs = pause(decoder, result.outroStartMs, result.outroEndMs);
+                    if (preview) result.previewEndMs = pause(decoder, result.previewStartMs, result.previewEndMs);
                     found = new Lookup.Times(result);
                 }
                 if (outro && match(decoder, history, result, false)) found = result;
@@ -126,7 +142,6 @@ public final class AudioScan implements Runnable {
     }
 
     private long pause(AudioDecoder decoder, long start, long end) throws IOException {
-        if (!eligible(end)) return end;
         long target = decoder.read(end - 2500, 3100, false).quietEnd(end);
         return target >= start + 3000 ? target : end;
     }
@@ -151,10 +166,12 @@ public final class AudioScan implements Runnable {
             }
             times.introStartMs = start;
             times.introEndMs = end;
+            times.matchedIntro = true;
         } else {
             if (times.previewStartMs >= 0 && end > times.previewStartMs) return false;
             times.outroStartMs = start;
             times.outroEndMs = end;
+            times.matchedCredits = true;
         }
         return true;
     }

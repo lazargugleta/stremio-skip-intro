@@ -3,6 +3,7 @@ package io.github.osamudazai666.skipintro.patches
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.stringOption
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import io.github.osamudazai666.skipintro.patches.Constants.COMPATIBILITY_STREMIO
 import io.github.osamudazai666.skipintro.patches.Constants.EXTENSION_CLASS
@@ -30,6 +31,17 @@ val skipIntroPatch = bytecodePatch(
         description = "Check nearby audio on unmetered networks. Land up to two seconds earlier to preserve speech.",
     )
 
+    val actions = listOf("Intro", "Recap", "Credits", "Preview").map { type ->
+        stringOption(
+            key = "action$type",
+            title = "$type action (2.3.2)",
+            default = "Button",
+            values = listOf("Button", "Auto", "Off").associateWith { it },
+            description = "Show a button, skip once during playback, or hide this segment. Audio matches always need a tap.",
+            required = true,
+        )
+    }
+
     execute {
         val scan = "Lio/github/osamudazai666/skipintro/AudioScan;"
         val settings = buildString {
@@ -42,8 +54,19 @@ val skipIntroPatch = bytecodePatch(
                 0, settings + "invoke-static/range { p1 .. p1 }, $bridge->onPlayer(Ljava/lang/Object;)V",
             )
             PhoneUnloadFingerprint.method.addInstructions(0, "invoke-static {}, $bridge->clear()V")
+            val choices = actions.map { it.value }
+            val configure = if (choices.all { it == "Button" }) "" else {
+                require(choices.all { it == "Button" || it == "Auto" || it == "Off" })
+                // setPlayer has two parameter registers. Never overwrite either of them.
+                require(PlayerViewFingerprint.method.implementation!!.registerCount > 2)
+                val owner = "Lio/github/osamudazai666/skipintro/SegmentActions;"
+                """
+                    const-string v0, "${choices.joinToString(",")}"
+                    invoke-static {v0}, $owner->configure(Ljava/lang/String;)V
+                """.trimIndent() + "\n"
+            }
             PlayerViewFingerprint.method.addInstructions(
-                0, "invoke-static/range { p0 .. p1 }, $bridge->attach(Landroid/widget/FrameLayout;Ljava/lang/Object;)V",
+                0, configure + "invoke-static/range { p0 .. p1 }, $bridge->attach(Landroid/widget/FrameLayout;Ljava/lang/Object;)V",
             )
             return@execute
         }

@@ -247,9 +247,13 @@ The bundled libraries in `linux/` were built on Ubuntu 22.04 with `bash linux/bu
 - The chapter check reads up to 512 KiB from the start of the playing HTTP(S) file. Named MKV chapters such as **Opening**, **Recap** and **Credits** work even on direct links with no catalog ID. The host must support byte ranges. AniSkip and TheIntroDB fill missing times for known IDs.
 - Access to Stremio’s own premium data still requires a subscription. External players, TV and iOS are unsupported.
 
-**Phone audio options in Morphe with patch 0.3.0 and later**
+**Phone options in Morphe with patch 0.3.0 and later**
 
-Both options are on by default in the **Skip Intro** patch. Choose them before patching. After an update, refresh the source in Morphe and patch the original APK again with the same signing key.
+Choose the options in **Skip Intro** before patching. After an update, refresh the source in Morphe and patch the original APK again with the same signing key.
+
+For **Stremio 2.3.2**, set the action for **Intro**, **Recap**, **Credits** and **Preview** separately. **Button** is the default. **Auto** skips a known segment once while the video plays. If you go back, the button is available without a second automatic jump. **Off** hides that type. An audio match always requires a tap, even in Auto mode. These controls do not change the native 2.6.1 actions.
+
+Both audio options are on by default.
 
 - **Compare episode audio** learns a short audio fingerprint when a timing is missing. It compares the next episode you play with up to three different episodes of the same series and season. It needs at least 16 seconds of varied, matching sound. It never opens another episode. The 2.3.2 player can offer both openings and endings. The 2.6.1 player only gets estimated openings because its credits action starts the next episode.
 - **Land on a quiet pause** checks for at least 340 ms of quiet near the skip destination. It can land up to two seconds earlier to preserve dialogue. It works with a single file and leaves the saved times unchanged.
