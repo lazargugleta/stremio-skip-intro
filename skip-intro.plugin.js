@@ -1,9 +1,9 @@
 /**
  * @name Skip Intro
  * @description Netflix-style "Skip Intro", "Skip Recap" and "Next Episode" buttons for series and anime. Timestamps from AniSkip (anime) and TheIntroDB (TV, movies, anime).
- * @version 0.1.0
+ * @version 0.1.1
  * @author stremio-skip-intro
- * @updateUrl https://raw.githubusercontent.com/OsamuDazai666/stremio-skip-intro/main/skip-intro.plugin.js
+ * @updateUrl https://raw.githubusercontent.com/lazargugleta/stremio-skip-intro/main/skip-intro.plugin.js
  */
 /* jshint esversion: 11, browser: true, devel: true */
 /* global StremioEnhancedAPI */
@@ -18,7 +18,7 @@
   // Constants
   // ---------------------------------------------------------------------------
 
-  const VERSION = '0.1.0';
+  const VERSION = '0.1.1';
   const ANISKIP_API = 'https://api.aniskip.com/v2';
   const TIDB_API = 'https://api.theintrodb.org/v4';
   const ANIME_LIST_URL = 'https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json';

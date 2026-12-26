@@ -1,7 +1,7 @@
 #!/bin/bash
 # Skip Intro for Stremio - Linux uninstaller
 #
-#   curl -fsSL https://osamudazai666.github.io/stremio-skip-intro/uninstall-linux.sh | bash
+#   curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/uninstall-linux.sh | bash
 
 set -uo pipefail
 
