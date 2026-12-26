@@ -1,8 +1,8 @@
-from argparse import Namespace
+from argparse import ArgumentTypeError, Namespace
 import random
 import unittest
 
-from tools.scan_times import add_markers, chapters, credit_frame, match_season, repeated, snap, subtitle_markers
+from tools.scan_times import add_markers, chapter_pattern, chapters, credit_frame, match_season, repeated, snap, subtitle_markers
 
 
 class ScanTests(unittest.TestCase):
@@ -42,6 +42,16 @@ class ScanTests(unittest.TestCase):
         rows = [dict(start_time="10", end_time="28", tags={"title": "[SponsorBlock] Sponsor"}),
                 dict(start_time="28", end_time="350", tags={"title": "OP"})]
         self.assertEqual(list(chapters({"chapters": rows}, 350)), [dict(type="commercial", start=10, end=28)])
+
+    def test_custom_chapter_patterns_match_once_and_preserve_bounds(self):
+        rules = [chapter_pattern(r"intro=Vorspann(?: \d+)?"), chapter_pattern("recap=Intro")]
+        rows = [dict(start_time="5", end_time=str(end), tags={"title": title})
+                for title, end in [("VORSPANN 2", 30), ("Intro", 27), ("No Vorspann", 20), ("Vorspann", 300)]]
+        self.assertEqual(list(chapters({"chapters": rows}, 350, rules)),
+                         [dict(type="intro", start=5, end=30), dict(type="recap", start=5, end=27)])
+        for value in ("intro=", "intro=[", "invalid=Credits", "intro=.*"):
+            with self.assertRaises(ArgumentTypeError):
+                chapter_pattern(value)
 
     def test_multiple_lines_on_black_or_color_but_not_solid_frames_or_a_single_subtitle(self):
         def frame(bg, lines):
