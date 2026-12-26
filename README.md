@@ -2,7 +2,7 @@
 
 **[Install this community fork](https://lazargugleta.github.io/stremio-skip-intro/)** · [Original project](https://github.com/OsamuDazai666/stremio-skip-intro)
 
-Desktop **0.3.0** can [use Jellyfin timings automatically](#automatic-jellyfin-timings) when you play a video. It also has [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). Android **0.1.1** includes the phone timing fixes. The timing editor and library tools are for desktop.
+Desktop **0.3.1** adds rounded skip buttons and a countdown that respects reduced motion. It can [use Jellyfin timings automatically](#automatic-jellyfin-timings) or use [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). Android **0.1.1** includes the phone timing fixes. The timing editor and library tools are for desktop.
 
 The desktop installers share the original install location. Run this fork’s installer to switch updates to this repository. Use only one version at a time.
 
