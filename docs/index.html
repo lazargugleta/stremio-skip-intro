@@ -152,10 +152,12 @@
             <div>
               <h3>Android <small>Phones only</small></h3>
               <ol>
-                <li>Install <a href="https://morphe.software/">Morphe Manager</a>. Download the <a href="https://www.stremio.com/downloads">Stremio Android Mobile APK</a> for your phone. The patch supports 2.3.2 and 2.6.1.</li>
-                <li>Add this source in Morphe. Select <strong>Stremio → Skip Intro</strong>. Choose your <a href="#devices">audio and skip options</a>, select the original APK and tap <strong>Patch</strong>.</li>
-                <li>Install the patched copy and sign in. Play a video with Stremio’s built-in player.</li>
+                <li>Install <a href="https://morphe.software/">Morphe Manager</a> and download the original <a href="https://www.stremio.com/downloads">Stremio Android Mobile 2.3.2 APK</a>.</li>
+                <li>Tap <strong>Add to Morphe</strong> and confirm <strong>Add</strong>. In Morphe, turn on <strong>Settings → Expert mode</strong>.</li>
+                <li>Open <strong>Apps → Stremio</strong>. Choose <strong>2.3.2</strong> for Auto and Undo. Tap <strong>No, I already have it</strong> and pick the APK.</li>
+                <li>Tap the gear beside <strong>Skip Intro</strong> to set <a href="#devices">audio and skip options</a>. Tap <strong>Patch</strong>, install and use the built-in player.</li>
               </ol>
+              <p class="note"><a href="#morphe-help">Can’t see Skip Intro in Morphe?</a></p>
               <p class="note"><strong>Before replacing Stremio</strong>, save your local settings and check your sign-in details. Android may require you to uninstall the original app, which clears its local data.</p>
               <p class="note"><strong>Already patched?</strong> Refresh the source in Morphe. Patch the original APK again with the same signing key to get version 0.3.1.</p>
             </div>
@@ -232,10 +234,16 @@
           <p>The desktop cache holds audio fingerprints for up to 16 episodes for 30 days. Clear it in <strong>Skip settings → Local scans</strong>. Online timing services use media IDs. You can turn those services off separately on desktop.</p>
           <p>On Android, an audio scan reads up to 48 MiB from the playing file on an unmetered connection. The phone keeps up to 32 short fingerprints in the app cache. It discards entries older than 30 days on the next comparison. Audio stays on your device. Chapter and online lookups still work on metered connections.</p>
         </details>
+        <details id="morphe-help">
+          <summary>Where is Skip Intro in Morphe?</summary>
+          <p><a href="#android">Add our source</a> first. In <strong>Sources → Skip Intro for Stremio → Apps</strong>, check <strong>Stremio</strong>. If you use several sources, long-press <strong>Stremio</strong> under <strong>Apps</strong> and select <strong>Patch sources</strong>. Choose the source from <strong>lazargugleta</strong>. Use one Skip Intro source at a time.</p>
+          <p>Enable <strong>Expert mode</strong> in Settings. Select <strong>2.3.2</strong> even if Morphe recommends 2.6.1. The patch list appears after you choose the original phone APK. All six options are inside one patch. Open the gear beside <strong>Skip Intro</strong>.</p>
+          <p>If Android asks for access to all files, turn off <strong>Custom file picker</strong> in Morphe settings to select just the APK.</p>
+        </details>
         <details id="devices">
           <summary>What works on mobile and TV?</summary>
           <p>The <a href="#android">Morphe phone patch</a> checks named chapters and online times. <strong>Compare episode audio</strong> and <strong>Land on a quiet pause</strong> are on by default. They use the first audio track in compatible MP4 and MKV streams with byte ranges. You can turn either option off before patching.</p>
-          <p>On Stremio 2.3.2, choose <strong>Button</strong>, <strong>Auto</strong> or <strong>Off</strong> separately for intros, recaps, credits and previews. Audio matches require a tap. <strong>Undo skip</strong> returns to the point you skipped from for up to five seconds in the current video.</p>
+          <p>On Stremio 2.3.2, choose <strong>Button</strong>, <strong>Auto</strong> or <strong>Off</strong> for each type. Tap <strong>Undo skip</strong> within five seconds to return to the point you skipped from. Replaying the same segment won’t trigger Auto again.</p>
           <p>Stremio 2.6.1 uses its own controls. Repeated audio can identify openings only. The timing editor and visual credit checks are desktop features. External players, iPhone, iPad and Android TV are unsupported.</p>
         </details>
         <details id="extras">

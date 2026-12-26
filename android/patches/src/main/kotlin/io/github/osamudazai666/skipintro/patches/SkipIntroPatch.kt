@@ -11,7 +11,7 @@ import io.github.osamudazai666.skipintro.patches.Constants.EXTENSION_CLASS
 @Suppress("unused")
 val skipIntroPatch = bytecodePatch(
     name = "Skip Intro",
-    description = "Skip openings, recaps and credits using chapters, online times and optional local audio scans on unmetered connections.",
+    description = "Skip openings, recaps and credits using chapters, online times or local audio. For Auto and Undo skip, use Stremio Mobile 2.3.2 and open this patch’s settings.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_STREMIO)
