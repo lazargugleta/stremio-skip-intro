@@ -227,7 +227,8 @@ The bundled libraries in `linux/` were built on Ubuntu 22.04 with `bash linux/bu
 
 - **2.3.2** uses the Media3 player view. The button checks the current stream, ad state, duration and playback position on tap. **Skip Credits** seeks to the end of the credits range, preserving any marked scene after it. Stremio still handles the next episode.
 - **2.6.1** uses Stremio’s own seek and next-episode actions. **Watch Credits** cancels the ten-second countdown when binge watching is on. Other releases are experimental.
-- The patch uses AniSkip and TheIntroDB. Access to Stremio’s own premium data still requires a subscription. External players, TV and iOS are unsupported.
+- The patch reads up to 512 KiB from the start of the playing HTTP(S) file. Named MKV chapters such as **Opening**, **Recap** and **Credits** work even on direct links with no catalog ID. The host must support byte ranges. AniSkip and TheIntroDB fill missing times for known IDs.
+- Access to Stremio’s own premium data still requires a subscription. External players, TV and iOS are unsupported.
 
 **Upstream testing** on a Samsung Galaxy A06 (Android 16) with Stremio 2.6.1: intro skip, credits, and next episode.
 

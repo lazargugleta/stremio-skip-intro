@@ -31,7 +31,12 @@ final class PlayerInfo {
         Object streamRequest = Models.call(selected, "getStreamRequest");
         Object path = Models.call(streamRequest, "getPath");
         String id = Models.string(path, "getId");
-        if (id == null || id.isEmpty()) return null;
+        Object stream = Models.call(Models.call(player, "getStream"), "getReady");
+        String url = Models.string(Models.call(stream, "getUrl"), "getUrl");
+        if (id == null || id.isEmpty() || id.contains("://")) {
+            if (url == null || url.isEmpty()) return null;
+            id = "local"; // Only the in-memory lookup key also contains the URL.
+        }
 
         PlayerInfo info = new PlayerInfo();
         info.videoId = id;
@@ -49,8 +54,7 @@ final class PlayerInfo {
             info.durationMs = Math.max(0, Models.number(state, "getDuration", 0));
         }
 
-        Object stream = Models.call(Models.call(player, "getStream"), "getReady");
-        info.streamUrl = Models.string(Models.call(stream, "getUrl"), "getUrl");
+        info.streamUrl = url;
 
         info.absEpisode = absoluteEpisode(player, id);
         return info;

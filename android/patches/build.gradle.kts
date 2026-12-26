@@ -15,7 +15,7 @@ group = "io.github.osamudazai666"
 patches {
     about {
         name = "Skip Intro for Stremio"
-        description = "Skip Intro and Next Episode for anime and series in the Stremio app, with AniSkip and TheIntroDB timestamps"
+        description = "Skip intros, recaps and credits in Stremio with named chapters, AniSkip and TheIntroDB"
         source = "git@github.com:lazargugleta/stremio-skip-intro.git"
         author = "OsamuDazai666 and lazargugleta"
         contact = "https://github.com/lazargugleta/stremio-skip-intro"
