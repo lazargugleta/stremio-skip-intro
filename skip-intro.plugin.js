@@ -69,6 +69,8 @@
       ],
     },
     { key: 'si_preview', type: 'select', label: 'Next-episode previews', description: 'Shows a "Skip Preview" button for post-credit previews.', defaultValue: 'button', options: MODE_OPTIONS },
+    { key: 'si_commercial', type: 'select', label: 'Commercials and sponsors', defaultValue: 'button', options: MODE_OPTIONS },
+    { key: 'si_chapters', type: 'toggle', label: 'Read chapters from the video', defaultValue: true },
     {
       key: 'si_countdown', type: 'select', label: 'Auto-skip countdown', description: 'How long the button fills before an automatic skip.', defaultValue: '5',
       options: [{ value: '0', label: 'Instant' }, { value: '3', label: '3 seconds' }, { value: '5', label: '5 seconds' }, { value: '10', label: '10 seconds' }],
@@ -677,10 +679,11 @@
   }
 
   /** Chapter start times (seconds) from the first bytes of a Matroska file; [] for anything else. */
-  function parseMkvChapters(bytes) {
+  function parseMkvChapters(bytes, chapters = []) {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const starts = [];
-    const walk = (pos, end) => {
+    const walk = (pos, end, chapter, depth = 0) => {
+      if (depth > 12) return;
       while (pos < end) {
         const idLen = Math.clz32(bytes[pos]) - 23;
         if (idLen > 4 || pos + idLen >= end) return;
@@ -693,12 +696,21 @@
         for (let i = 1; i < sizeLen; i++) size = size * 256 + bytes[pos + i];
         pos += sizeLen;
         if (id === 0x1f43b675) return; // Cluster: video data starts here
-        // Segment, Chapters, EditionEntry, ChapterAtom
-        if (id === 0x18538067 || id === 0x1043a770 || id === 0x45b9 || id === 0xb6) walk(pos, Math.min(end, pos + size));
-        else if (id === 0x91 && size <= 8 && pos + size <= end) { // ChapterTimeStart, nanoseconds
+        if (id === 0xb6) { // ChapterAtom
+          const atom = {};
+          walk(pos, Math.min(end, pos + size), atom, depth + 1);
+          if (atom.start !== undefined) {
+            starts.push(atom.start);
+            chapters.push(atom);
+          }
+        } else if (id === 0x18538067 || id === 0x1043a770 || id === 0x45b9 || id === 0x80) {
+          walk(pos, Math.min(end, pos + size), chapter, depth + 1);
+        } else if (chapter && (id === 0x91 || id === 0x92) && size > 0 && size <= 8 && pos + size <= end) {
           let ns = 0;
           for (let i = 0; i < size; i++) ns = ns * 256 + view.getUint8(pos + i);
-          starts.push(ns / 1e9);
+          chapter[id === 0x91 ? 'start' : 'end'] = ns / 1e9;
+        } else if (chapter && id === 0x85 && size <= 512 && pos + size <= end && !chapter.title) {
+          chapter.title = new TextDecoder().decode(bytes.subarray(pos, pos + size));
         }
         pos += size;
       }
@@ -707,14 +719,37 @@
     return [...new Set(starts)].sort((x, y) => x - y);
   }
 
-  async function fetchChapters(url) {
+  function chapterSegments(chapters, starts, duration) {
+    const names = {
+      intro: /^(?:op\d*|opening(?: credits| theme)?|intro|title sequence|オープニング)$/i,
+      outro: /^(?:ed\d*|ending(?: credits| theme)?|(?:end |closing )?credits|エンディング)$/i,
+      recap: /^(?:recap|previously on(?: .+|…|\.{3})?|前回のあらすじ)$/i,
+      preview: /^(?:preview|next (?:episode|time)(?: preview)?|次回予告)$/i,
+      commercial: /^(?:ad(?:vertisement)?s?|commercials?|ad break|sponsor(?:ed segment)?|self[- ]promo(?:tion)?)(?: \d+)?$/i,
+    };
+    const segments = [];
+    for (const chapter of chapters) {
+      if (!chapter.title) continue;
+      const name = chapter.title.replace(/^\s*\[SponsorBlock\]\s*/i, '').replace(/\0+$/, '').trim();
+      const type = Object.keys(names).find((key) => names[key].test(name));
+      if (!type) continue;
+      const start = chapter.start;
+      const end = chapter.end ?? starts.find((t) => t > start) ?? duration;
+      // A missing next chapter must never turn an opening or ad into a skip to the end.
+      if (end > duration + 1 || end - start > (type === 'outro' ? 900 : 180)) continue;
+      segments.push({ type, start, end, source: 'Chapter' });
+    }
+    return segments;
+  }
+
+  async function fetchChapters(url, chapters) {
     if (!/^https?:/.test(url || '')) return [];
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 10000);
     try {
       const res = await fetch(url, { headers: { Range: 'bytes=0-' + (CHAPTER_BYTES - 1) }, signal: ctrl.signal });
       if (res.status !== 206) return []; // no range support: don't download the whole file
-      return parseMkvChapters(new Uint8Array(await res.arrayBuffer()));
+      return parseMkvChapters(new Uint8Array(await res.arrayBuffer()), chapters);
     } catch (_) {
       return []; // e.g. a host without CORS: keep the times as they are
     } finally {
@@ -764,6 +799,7 @@
 
   /** Credits and previews belong in the second half of the file, intros and recaps in the first. */
   function isPlausible(s, duration) {
+    if (s.type === 'commercial') return true;
     return s.type === 'outro' || s.type === 'preview' ? s.start >= duration / 2 : s.start < duration / 2;
   }
 
@@ -781,7 +817,7 @@
         .sort((a, b) => b.votes - a.votes);
       for (const s of found) {
         const same = segs.filter((o) => o.type === s.type);
-        if (!same.length || (s.votes >= 2 && same.every((o) => s.end <= o.start || s.start >= o.end))) segs.push(s);
+        if (!same.length || ((s.source === 'Chapter' || s.votes >= 2) && same.every((o) => s.end <= o.start || s.start >= o.end))) segs.push(s);
         done.add(s.type);
       }
     }
@@ -819,9 +855,10 @@
       tidbAnimePromise = fetchTheIntroDB({ tvdb_id: anime.tvdb, season: anime.tvdbSeason, episode: anime.tvdbEpisode }, duration);
     }
 
-    const chaptersPromise = useTidb ? fetchChapters(info.streamUrl) : Promise.resolve([]);
+    const atoms = [];
+    const chaptersPromise = asBool(settings.si_chapters) ? fetchChapters(info.streamUrl, atoms) : Promise.resolve([]);
     const [ani, tidb, tidbAnime, chapters] = await Promise.all([aniPromise, tidbPromise, tidbAnimePromise, chaptersPromise]);
-    const segments = mergeSegments([ani, alignToChapters(tidb, chapters, duration), alignToChapters(tidbAnime, chapters, duration)], duration);
+    const segments = mergeSegments([chapterSegments(atoms, chapters, duration), ani, alignToChapters(tidb, chapters, duration), alignToChapters(tidbAnime, chapters, duration)], duration);
     return { segments, ids: q, anime, chapters, failed: !!(tidb.failed || tidbAnime.failed) };
   }
 
@@ -980,9 +1017,9 @@
   // Controller: follows the player, loads segments, drives the UI.
   // ---------------------------------------------------------------------------
 
-  const LABELS = { intro: 'Skip Intro', recap: 'Skip Recap', outro: 'Skip Credits', preview: 'Skip Preview' };
-  const SKIPPED = { intro: 'Intro skipped', recap: 'Recap skipped', outro: 'Credits skipped', preview: 'Preview skipped' };
-  const MODE_KEY = { intro: 'si_intro', recap: 'si_recap', outro: 'si_outro', preview: 'si_preview' };
+  const LABELS = { intro: 'Skip Intro', recap: 'Skip Recap', outro: 'Skip Credits', preview: 'Skip Preview', commercial: 'Skip Ad' };
+  const SKIPPED = { intro: 'Intro skipped', recap: 'Recap skipped', outro: 'Credits skipped', preview: 'Preview skipped', commercial: 'Ad skipped' };
+  const MODE_KEY = { intro: 'si_intro', recap: 'si_recap', outro: 'si_outro', preview: 'si_preview', commercial: 'si_commercial' };
 
   const controller = {
     video: null, // current player (see createHtmlPlayer / mpvPlayer)
@@ -1270,7 +1307,7 @@
       segments: controller.segments,
     }),
     // Exposed for debugging and tests.
-    _internals: { MpvBridge, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, parseMkvChapters, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
+    _internals: { MpvBridge, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
   };
 
   initSettings()
