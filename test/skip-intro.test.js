@@ -224,6 +224,21 @@ test('specials can be excluded before any request and previews can be kept', asy
   assert.equal(segs[0].skipTo, 470);
 });
 
+test('automatic credits respect disabled and separately controlled previews', () => {
+  const { plugin } = load();
+  const c = plugin.controller;
+  c.info = { hasNext: true };
+  Object.assign(plugin.settings, { si_outro: 'auto', si_countdown: '0', si_preview: 'off' });
+  const list = [{ type: 'outro', start: 420, end: 470 }, { type: 'preview', start: 470, end: 500 }];
+  c.segments = plugin._internals.mergeSegments([list], 500);
+  assert.equal(c.segments[0].skipTo, 470);
+  assert.equal(c.activeSegment(471), null);
+  Object.assign(plugin.settings, { si_preview: 'button', si_join: false });
+  const spec = c.buildSpec(c.activeSegment(471), 'preview');
+  assert.equal(spec.auto, false);
+  assert.equal(spec.buttons[0].label, 'Skip Preview');
+});
+
 test('edits replace one type and survive rescans without applying automatic offsets', () => {
   const { plugin } = load();
   plugin.settings.si_intro_end = '5';

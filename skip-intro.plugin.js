@@ -856,7 +856,9 @@
     for (const s of segs) {
       s.skipTo = s.end;
       // Credits followed directly by a preview: skipping credits also skips the preview.
-      if (asBool(settings.si_join) && s.type === 'outro') for (const p of segs) if (p.type === 'preview' && p.start >= s.start && p.start - s.end <= 2) s.skipTo = Math.max(s.skipTo, p.end);
+      if (s.type === 'outro' && asBool(settings.si_join) && settings.si_preview !== 'off') {
+        for (const p of segs) if (p.type === 'preview' && p.start >= s.start && p.start - s.end <= 2) s.skipTo = Math.max(s.skipTo, p.end);
+      }
       s.isTail = s.skipTo >= duration - 3;
     }
     return segs;
@@ -1580,7 +1582,7 @@
       // End of the episode: Netflix-style "Watch Credits" / "Skip Credits" + "Next Episode".
       const outroMode = String(settings.si_outro || 'off');
       const nextMode = hasNext && (outroMode === 'next' || outroMode === 'auto');
-      if (nextMode && (seg.type === 'outro' || (seg.type === 'preview' && seg.isTail))) {
+      if (nextMode && (seg.type === 'outro' || (seg.type === 'preview' && seg.isTail && asBool(settings.si_join)))) {
         const auto = outroMode === 'auto' && canAuto;
         const next = () => this.playNext(id);
         if (seg.isTail) {
