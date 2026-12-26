@@ -1,16 +1,16 @@
 /**
  * @name Subtitles
  * @description Adds an "Add subtitles" button to Stremio's player: open a subtitle file from your PC, or search OpenSubtitles. Fixes the timing by listening to the video's audio.
- * @version 0.3.0
+ * @version 0.3.1
  * @author stremio-skip-intro
- * @updateUrl https://raw.githubusercontent.com/OsamuDazai666/stremio-skip-intro/main/subtitles.plugin.js
+ * @updateUrl https://raw.githubusercontent.com/lazargugleta/stremio-skip-intro/main/subtitles.plugin.js
  */
 /* jshint esversion: 11, browser: true, devel: true */
 
 (function () {
   'use strict';
 
-  const VERSION = '0.3.0';
+  const VERSION = '0.3.1';
   const OPENSUBTITLES = 'https://opensubtitles-v3.strem.io/subtitles';
   const KITSU_META = 'https://anime-kitsu.strem.fun/meta/series';
   const FILE_PATTERN = /\.(srt|vtt|ass|ssa)$/i;

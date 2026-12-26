@@ -1,16 +1,16 @@
 /**
  * @name Audio
  * @description Adds an "Add audio" button to Stremio's player: play the film with the audio of another release (another language), matched to the picture automatically.
- * @version 0.2.0
+ * @version 0.2.1
  * @author stremio-skip-intro
- * @updateUrl https://raw.githubusercontent.com/OsamuDazai666/stremio-skip-intro/main/audio.plugin.js
+ * @updateUrl https://raw.githubusercontent.com/lazargugleta/stremio-skip-intro/main/audio.plugin.js
  */
 /* jshint esversion: 11, browser: true, devel: true */
 
 (function () {
   'use strict';
 
-  const VERSION = '0.2.0';
+  const VERSION = '0.2.1';
 
   // ---------------------------------------------------------------------------
   // Languages. Codes are the three-letter ones Stremio uses in its settings.

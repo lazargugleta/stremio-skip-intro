@@ -1,5 +1,9 @@
 # Skip Intro for Stremio
 
+**[Install this community fork](https://lazargugleta.github.io/stremio-skip-intro/)** · [Original project](https://github.com/OsamuDazai666/stremio-skip-intro)
+
+This fork includes fixes for chapter timing, Windows setup, audio search and subtitle selection. The desktop installers share the original install location. Run this fork’s installer to switch updates to this repository. Use only one version at a time.
+
 Netflix-style **Skip Intro**, **Skip Recap**, **Skip Credits** and **Next Episode** buttons for Stremio. It is built with anime in mind but works for any series or movie that has timestamps.
 
 A regular Stremio addon can't do this, because addons have no access to the player. So `skip-intro.plugin.js` runs inside Stremio's page instead. It works in these places:
@@ -49,10 +53,10 @@ Use `on` to bring it back, and `skip-intro` or `audio` for the other plugins.
 ## Install: normal Stremio (Windows)
 
 ### Easy way
-Go to **https://osamudazai666.github.io/stremio-skip-intro**, click **Install for Stremio**, paste the copied command into Terminal and click **Yes**. That command is:
+Go to **https://lazargugleta.github.io/stremio-skip-intro**, click **Install for Stremio**, paste the copied command into Terminal and click **Yes**. That command is:
 
 ```powershell
-irm https://osamudazai666.github.io/stremio-skip-intro/install.ps1 | iex
+irm https://lazargugleta.github.io/stremio-skip-intro/install.ps1 | iex
 ```
 
 It installs to `%LOCALAPPDATA%\StremioSkipIntro`, and the plugin updates itself from this repo.
@@ -60,7 +64,7 @@ It installs to `%LOCALAPPDATA%\StremioSkipIntro`, and the plugin updates itself 
 To uninstall:
 
 ```powershell
-irm https://osamudazai666.github.io/stremio-skip-intro/uninstall.ps1 | iex
+irm https://lazargugleta.github.io/stremio-skip-intro/uninstall.ps1 | iex
 ```
 
 ### Manual way (from a clone)
@@ -87,7 +91,7 @@ mpv's state comes back as `mpv-prop-change` events, which carry `time-pos`, `dur
 ## Install: macOS (official Stremio app)
 
 ```bash
-curl -fsSL https://osamudazai666.github.io/stremio-skip-intro/install-mac.sh | bash
+curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/install-mac.sh | bash
 ```
 
 No admin rights are needed. Afterwards, open Stremio with the new **Stremio Skip Intro** app. Putting it in your Dock instead of Stremio works well.
@@ -98,12 +102,12 @@ No admin rights are needed. Afterwards, open Stremio with the new **Stremio Skip
 - When Stremio creates its WebKit view, the library adds `skip-intro.plugin.js` to the page as a `WKUserScript`. The app bundle is never modified.
 - On macOS, Stremio's page talks to mpv through the same `window.chrome.webview` bridge as on Windows, so the plugin needs no changes.
 
-**Tested** on macOS 27.0.1 (Apple Silicon) with Stremio 5.1.31. The plugin loads, the mpv bridge works, Skip Intro seeks mpv, and Next Episode opens the next episode. The library is universal (it includes Intel), but it hasn't been tested on an Intel Mac.
+**Upstream testing** on macOS 27.0.1 (Apple Silicon) with Stremio 5.1.31. The plugin loads, the mpv bridge works, Skip Intro seeks mpv, and Next Episode opens the next episode. The library is universal (it includes Intel), but it hasn't been tested on an Intel Mac.
 
 To uninstall:
 
 ```bash
-curl -fsSL https://osamudazai666.github.io/stremio-skip-intro/uninstall-mac.sh | bash
+curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/uninstall-mac.sh | bash
 ```
 
 **Development:** build with `macos/build.sh`, which needs the Xcode Command Line Tools. `macos/dev-launch.sh` starts Stremio in developer mode: debug log, Safari Web Inspector, and an eval channel used by `macos/dev-eval.sh`.
@@ -111,7 +115,7 @@ curl -fsSL https://osamudazai666.github.io/stremio-skip-intro/uninstall-mac.sh |
 ## Install: Linux (official Stremio Flatpak)
 
 ```bash
-curl -fsSL https://osamudazai666.github.io/stremio-skip-intro/install-linux.sh | bash
+curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/install-linux.sh | bash
 ```
 
 No sudo is needed. You need the official Stremio app from Flathub (`flatpak install flathub com.stremio.Stremio`). Afterwards, open Stremio as usual.
@@ -123,12 +127,12 @@ No sudo is needed. You need the official Stremio app from Flathub (`flatpak inst
 - On Linux, Stremio's page talks to mpv through the same `chrome.webview` bridge as on Windows and macOS, so the plugin needs no changes.
 - A systemd user timer fetches plugin updates every 6 hours.
 
-**Tested** with Stremio 1.3.0 (Flatpak) on Ubuntu 26.04 in WSL: the plugin loads, Skip Intro seeks mpv, and Next Episode works. The library is built for x86_64 and aarch64, but the ARM build hasn't been run yet. The older Qt-based Stremio 4 packages aren't supported; use Stremio Enhanced there.
+**Upstream testing** with Stremio 1.3.0 (Flatpak) on Ubuntu 26.04 in WSL: the plugin loads, Skip Intro seeks mpv, and Next Episode works. The library is built for x86_64 and aarch64, but the ARM build hasn't been run yet. The older Qt-based Stremio 4 packages aren't supported; use Stremio Enhanced there.
 
 To uninstall:
 
 ```bash
-curl -fsSL https://osamudazai666.github.io/stremio-skip-intro/uninstall-linux.sh | bash
+curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/uninstall-linux.sh | bash
 ```
 
 **Development:** `linux/build.sh` builds the library (gcc, plus gcc-aarch64-linux-gnu for ARM). The **Linux helper** GitHub Actions workflow builds it on every change, then tests it against the real Stremio Flatpak on a virtual screen:
@@ -140,7 +144,7 @@ The libraries committed in `linux/` are the ones that workflow built, and the in
 ## Install: Android (Stremio app)
 
 1. Install [Morphe Manager](https://morphe.software) on the phone.
-2. Add this repository as a patch source: open **https://morphe.software/add-source?github=OsamuDazai666/stremio-skip-intro** on the phone, or in Morphe Manager go to **Sources → +** and paste `https://github.com/OsamuDazai666/stremio-skip-intro`.
+2. Add this repository as a patch source: open **https://morphe.software/add-source?github=lazargugleta/stremio-skip-intro** on the phone, or in Morphe Manager go to **Sources → +** and paste `https://github.com/lazargugleta/stremio-skip-intro`.
 3. Pick **Stremio**, keep **Skip Intro** selected, and tap **Patch**. Use the Stremio phone app **2.6.1** (APK from [stremio.com/downloads](https://www.stremio.com/downloads)). Newer versions are listed as experimental until they're checked.
 4. Morphe installs the patched app in place of yours (Android needs the original uninstalled first). Sign in again afterwards.
 
@@ -153,7 +157,7 @@ The libraries committed in `linux/` are the ones that workflow built, and the in
 - The buttons run Stremio's own seek and play-next actions.
 - Stremio's own Premium timestamps still need Premium: accounts without it only ever get the AniSkip / TheIntroDB times.
 
-**Tested** on a Samsung Galaxy A06 (Android 16) with Stremio 2.6.1: intro skip, credits, and next episode.
+**Upstream testing** on a Samsung Galaxy A06 (Android 16) with Stremio 2.6.1: intro skip, credits, and next episode.
 
 To uninstall, uninstall the patched Stremio and install Stremio again from Google Play.
 

@@ -16,10 +16,10 @@ patches {
     about {
         name = "Skip Intro for Stremio"
         description = "Skip Intro and Next Episode for anime and series in the Stremio app, with AniSkip and TheIntroDB timestamps"
-        source = "git@github.com:OsamuDazai666/stremio-skip-intro.git"
-        author = "OsamuDazai666"
-        contact = "https://github.com/OsamuDazai666/stremio-skip-intro/issues"
-        website = "https://osamudazai666.github.io/stremio-skip-intro/"
+        source = "git@github.com:lazargugleta/stremio-skip-intro.git"
+        author = "OsamuDazai666 and lazargugleta"
+        contact = "https://github.com/lazargugleta/stremio-skip-intro"
+        website = "https://lazargugleta.github.io/stremio-skip-intro/"
         license = "GPLv3"
     }
 }
