@@ -9,7 +9,7 @@ import io.github.osamudazai666.skipintro.patches.Constants.EXTENSION_CLASS
 @Suppress("unused")
 val skipIntroPatch = bytecodePatch(
     name = "Skip Intro",
-    description = "Skip intros, recaps and credits in Stremio's built-in phone player with AniSkip and TheIntroDB.",
+    description = "Skip intros, recaps and credits using named MKV chapters, AniSkip and TheIntroDB in Stremio's built-in phone player.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_STREMIO)

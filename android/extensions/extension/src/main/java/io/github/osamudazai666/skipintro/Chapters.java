@@ -1,41 +1,62 @@
 package io.github.osamudazai666.skipintro;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.TreeSet;
+import java.util.TreeMap;
 
-/**
- * Uses the chapters of a Matroska file to correct times from TheIntroDB.
- * Same rules as parseMkvChapters() and alignToChapters() in skip-intro.plugin.js.
- */
+/** Named Matroska chapters and the boundaries used to align TheIntroDB. */
 final class Chapters {
-    /** Matroska chapters sit before the first video data. */
     private static final int HEAD_BYTES = 512 * 1024;
+    private final TreeMap<Double, Chapter> chapters = new TreeMap<>();
 
-    private Chapters() {
+    private static final class Chapter {
+        double start = -1, end = -1;
+        String title = "";
     }
 
-    /** Chapter start times in seconds; empty when the file has none or cannot be read. */
-    static List<Double> fetch(String url) {
-        if (url == null || !url.startsWith("http")) return new ArrayList<>();
-        try {
-            byte[] head = Http.head(url, HEAD_BYTES, 10000);
-            return head == null ? new ArrayList<>() : parse(head);
-        } catch (Exception e) {
-            // Not logged with its message: that can hold the private address of the stream.
-            android.util.Log.w(SkipIntro.TAG, "no chapters: " + e.getClass().getSimpleName());
-            return new ArrayList<>();
+    static Chapters fetch(String url) {
+        if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
+            try {
+                byte[] head = Http.head(url, HEAD_BYTES, 4000);
+                if (head != null) return parse(head);
+            } catch (Exception ignored) {
+                // Some hosts reject ranges. Never log the private stream URL.
+            }
         }
+        return new Chapters();
     }
 
-    static List<Double> parse(byte[] b) {
-        TreeSet<Double> starts = new TreeSet<>();
-        if (b.length > 4 && number(b, 0, 4) == 0x1a45dfa3L) walk(b, 0, b.length, starts);
-        return new ArrayList<>(starts);
+    static Chapters parse(byte[] b) {
+        Chapters parsed = new Chapters();
+        if (b.length > 4 && number(b, 0, 4) == 0x1a45dfa3L) parsed.walk(b, 0, b.length, null, 0);
+        return parsed;
     }
 
-    private static void walk(byte[] b, int pos, int end, TreeSet<Double> starts) {
-        while (pos < end) {
+    List<Double> starts() {
+        return new ArrayList<>(chapters.keySet());
+    }
+
+    List<Lookup.Segment> named(double duration) {
+        List<Lookup.Segment> out = new ArrayList<>();
+        for (Chapter c : chapters.values()) {
+            String type;
+            if (c.title.matches("(?i)op\\d*|opening( credits| theme)?|intro|title sequence|オープニング")) type = "intro";
+            else if (c.title.matches("(?i)ed\\d*|ending( credits| theme)?|(end |closing )?credits|エンディング")) type = "outro";
+            else if (c.title.matches("(?i)recap|previously on( .+|…|\\.{3})?|前回のあらすじ")) type = "recap";
+            else continue;
+            boolean credits = type.equals("outro");
+            Double next = chapters.higherKey(c.start);
+            double end = c.end >= 0 ? c.end : next != null ? next : credits ? duration : -1;
+            if (end > duration + 1 || end - c.start < 3 || end - c.start > (credits ? 900 : 180)) continue;
+            out.add(new Lookup.Segment(type, c.start, Math.min(end, duration), "Chapter", 1));
+        }
+        return out;
+    }
+
+    private void walk(byte[] b, int pos, int end, Chapter chapter, int depth) {
+        if (depth > 12) return;
+        while (pos < end && chapters.size() < 2048) {
             int idLen = Integer.numberOfLeadingZeros(b[pos] & 0xff) - 23;
             if (idLen > 4 || pos + idLen >= end) return;
             long id = number(b, pos, idLen);
@@ -44,11 +65,20 @@ final class Chapters {
             if (sizeLen > 8 || pos + sizeLen > end) return;
             long size = number(b, pos, sizeLen) & ((1L << (7 * sizeLen)) - 1);
             pos += sizeLen;
-            if (id == 0x1f43b675L) return; // Cluster: video data starts here
+            if (id == 0x1f43b675L) return; // Cluster. Video data starts here.
             int next = (int) Math.min(end, pos + size);
-            // Segment, Chapters, EditionEntry, ChapterAtom
-            if (id == 0x18538067L || id == 0x1043a770L || id == 0x45b9L || id == 0xb6L) walk(b, pos, next, starts);
-            else if (id == 0x91L && size <= 8 && pos + size <= end) starts.add(number(b, pos, (int) size) / 1e9); // ChapterTimeStart
+            if (id == 0xb6L) { // ChapterAtom
+                Chapter atom = new Chapter();
+                walk(b, pos, next, atom, depth + 1);
+                if (atom.start >= 0) chapters.putIfAbsent(atom.start, atom);
+            } else if (id == 0x18538067L || id == 0x1043a770L || id == 0x45b9L || id == 0x80L) {
+                walk(b, pos, next, chapter, depth + 1);
+            } else if (chapter != null && size > 0 && pos + size <= end) {
+                if (id == 0x91L && size <= 8) chapter.start = number(b, pos, (int) size) / 1e9;
+                if (id == 0x92L && size <= 8) chapter.end = number(b, pos, (int) size) / 1e9;
+                if (id == 0x85L && size <= 512 && chapter.title.isEmpty())
+                    chapter.title = new String(b, pos, (int) size, StandardCharsets.UTF_8).trim();
+            }
             pos = next;
         }
     }

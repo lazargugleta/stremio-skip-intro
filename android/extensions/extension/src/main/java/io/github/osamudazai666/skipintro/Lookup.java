@@ -142,7 +142,7 @@ final class Lookup {
             try {
                 Times t = resolve(info, durationMs);
                 // An incomplete answer must not replace times that were found before.
-                if (t.retryAfterMs == 0 || get(key) == null) results.put(key, t);
+                if (t.retryAfterMs == 0 || known == null || known.isEmpty()) results.put(key, t);
                 if (t.retryAfterMs > 0) retryAt.put(key, System.currentTimeMillis() + t.retryAfterMs);
                 else retryAt.remove(key);
                 Log.i(SkipIntro.TAG, info.videoId + " -> " + (t.isEmpty() ? "no timestamps" : t.toString()));
@@ -158,6 +158,14 @@ final class Lookup {
     private static Times resolve(PlayerInfo info, long durationMs) throws Exception {
         VideoId q = VideoId.parse(info);
         double duration = durationMs / 1000.0;
+
+        Chapters chapters = duration > 0 ? Chapters.fetch(info.streamUrl) : new Chapters();
+        List<List<Segment>> lists = new ArrayList<>();
+        lists.add(chapters.named(duration));
+        Times local = toTimes(merge(lists, duration), durationMs);
+        if ("local".equals(info.videoId) || (local.introStartMs >= 0 && local.outroStartMs >= 0)) return local;
+        // Make the opening available while slower catalog lookups fill any gaps.
+        if (!local.isEmpty()) results.putIfAbsent(info.key(), local);
 
         Map<String, Object> tidbParams = null;
         if (q.imdb != null) {
@@ -181,7 +189,7 @@ final class Lookup {
         }
 
         List<Segment> ani = new ArrayList<>();
-        AnimeMap map = AnimeMap.get();
+        AnimeMap map = q.imdb != null || q.kitsu > 0 || q.mal > 0 || q.anilist > 0 ? AnimeMap.get() : null;
         AnimeMap.Match anime = map != null ? map.resolve(q) : null;
         if (anime == null && q.mal > 0) {
             anime = new AnimeMap.Match();
@@ -199,9 +207,8 @@ final class Lookup {
             p.put("episode", anime.tvdbEpisode);
             tidb = fetch(() -> fetchTheIntroDB(p, duration), errors);
         }
-        if (!tidb.isEmpty() && duration > 0) tidb = Chapters.align(tidb, Chapters.fetch(info.streamUrl), duration);
+        if (!tidb.isEmpty() && duration > 0) tidb = Chapters.align(tidb, chapters.starts(), duration);
 
-        List<List<Segment>> lists = new ArrayList<>();
         lists.add(ani);
         lists.add(tidb);
         Times t = toTimes(merge(lists, duration), durationMs);
