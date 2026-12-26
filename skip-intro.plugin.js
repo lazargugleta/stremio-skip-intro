@@ -864,12 +864,20 @@
     return segs;
   }
 
-  async function resolveSegments(info, duration) {
+  async function resolveSegments(info, duration, onLocal) {
     const q = parseVideoId(info.videoId, info);
     if (q.season === 0 && !asBool(settings.si_specials)) return { segments: [], ids: q };
     const useAni = asBool(settings.si_aniskip);
     const useTidb = asBool(settings.si_tidb);
     const isAnimeNative = !!(q.kitsu || q.mal || q.anilist);
+
+    const imported = libraryTimes(info.videoId, duration);
+    const combine = (chapters, online, anime) => {
+      const detected = mergeSegments([chapterSegments(atoms, chapters, duration), imported, ...online], duration);
+      const automatic = withHints(detected, info.captionHints, duration, anime);
+      const segments = applyEdits(automatic, readEdits(info, duration), duration);
+      return { segments, automatic, detected, ids: q, anime, chapters };
+    };
 
     // TheIntroDB with ids we already have (in parallel with the anime map download).
     let tidbParams = null;
@@ -877,8 +885,17 @@
     else if (q.tmdb) tidbParams = q.isSeries ? { tmdb_id: q.tmdb, season: q.season, episode: q.episode } : { tmdb_id: q.tmdb };
     const tidbPromise = useTidb && tidbParams ? fetchTheIntroDB(tidbParams, duration) : Promise.resolve([]);
 
+    const needMap = (useAni && !String(info.videoId).startsWith('local:')) || (useTidb && isAnimeNative);
+    const atoms = [];
+    // An opening can start before the anime list or timestamp service responds.
+    const chaptersPromise = (asBool(settings.si_chapters) ? fetchChapters(info.streamUrl, atoms) : Promise.resolve([]))
+      .then((chapters) => {
+        if (onLocal && (needMap || (useTidb && tidbParams))) onLocal(combine(chapters, [], null));
+        return chapters;
+      });
+
     let anime = null;
-    if ((useAni && !String(info.videoId).startsWith('local:')) || (useTidb && isAnimeNative)) {
+    if (needMap) {
       const idx = await AnimeMap.load();
       anime = resolveAnime(idx, q);
     }
@@ -889,14 +906,9 @@
       tidbAnimePromise = fetchTheIntroDB({ tvdb_id: anime.tvdb, season: anime.tvdbSeason, episode: anime.tvdbEpisode }, duration);
     }
 
-    const atoms = [];
-    const chaptersPromise = asBool(settings.si_chapters) ? fetchChapters(info.streamUrl, atoms) : Promise.resolve([]);
     const [ani, tidb, tidbAnime, chapters] = await Promise.all([aniPromise, tidbPromise, tidbAnimePromise, chaptersPromise]);
-    const detected = mergeSegments([chapterSegments(atoms, chapters, duration), libraryTimes(info.videoId, duration), ani,
-      alignToChapters(tidb, chapters, duration), alignToChapters(tidbAnime, chapters, duration)], duration);
-    const automatic = withHints(detected, info.captionHints, duration, anime);
-    const segments = applyEdits(automatic, readEdits(info, duration), duration);
-    return { segments, automatic, detected, ids: q, anime, chapters, failed: !!(tidb.failed || tidbAnime.failed) };
+    const online = [ani, alignToChapters(tidb, chapters, duration), alignToChapters(tidbAnime, chapters, duration)];
+    return { ...combine(chapters, online, anime), failed: !!(tidb.failed || tidbAnime.failed) };
   }
 
   // Keep only marker positions. The subtitle text never leaves this function.
@@ -1505,7 +1517,11 @@
       const req = ++this.reqId;
       this.loading = true;
       try {
-        const result = await resolveSegments(info, duration);
+        const result = await resolveSegments(info, duration, (local) => {
+          if (req !== this.reqId || this.lastResult || !local.segments.length) return;
+          this.segments = local.segments;
+          this.lastResult = local;
+        });
         if (req !== this.reqId) return;
         this.segments = result.segments;
         this.lastResult = result;

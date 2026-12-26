@@ -119,6 +119,24 @@ test('named chapters work offline and keep multiple sponsor breaks across the ep
   plugin.settings.si_chapters = false;
   assert.equal((await plugin._internals.resolveSegments(info, 1000)).segments.length, 0);
 });
+test('local chapters work while a lookup is pending and stale results stay out of the next video', async () => {
+  let finish;
+  const network = new Promise((resolve) => { finish = resolve; });
+  const bytes = mkv([0, 45], ['OP', 'Story']);
+  const { plugin } = load((url) => url === info.streamUrl ? new Response(bytes, { status: 206 }) : network);
+  plugin.settings.si_aniskip = false;
+  const c = plugin.controller;
+  const pending = c.load(info, 1000);
+  await new Promise(setImmediate);
+  assert.equal(c.loading, true);
+  assert.equal(c.activeSegment(1).source, 'Chapter');
+  c.reset();
+  finish(new Response(JSON.stringify(S4E1.api)));
+  await pending;
+  assert.equal(c.segments.length, 0);
+  assert.equal(c.lastResult, null);
+});
+
 test('chapter detection uses explicit ends, avoids partial words and rejects overlong intros', () => {
   const atoms = [{ start: 0, title: 'Opening the door' }, { start: 10, title: 'Intro' },
     { start: 401, title: 'Ad', end: 426 }, { start: 640, title: 'Red' }];
