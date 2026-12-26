@@ -166,8 +166,14 @@
     const st = await t.getState('player');
     if (!st) return null;
     const meta = st.metaItem && st.metaItem.type === 'Ready' ? st.metaItem.content : null;
-    const path = st.selected && st.selected.streamRequest && st.selected.streamRequest.path;
-    const videoId = path ? path.id : null;
+    const path = st.selected?.streamRequest?.path || st.selected?.subtitlesPath;
+    const streamUrl = st.stream?.type === 'Ready' ? st.stream.content?.url : null;
+    let videoId = path?.id;
+    // A direct link has no catalog ID. Keep the link and any signed query out of edits and exports.
+    if (!videoId && streamUrl && w.crypto?.subtle) {
+      const digest = await w.crypto.subtle.digest('SHA-256', new TextEncoder().encode(streamUrl));
+      videoId = 'local:' + Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+    }
     let absEpisode = null;
     if (meta && Array.isArray(meta.videos) && videoId) {
       const eps = meta.videos
@@ -184,14 +190,14 @@
       videoId: videoId,
       type: (path && path.type) || (meta && meta.type) || null,
       metaId: meta ? meta.id : null,
-      name: (meta && meta.name) || st.title || null,
+      name: (meta && meta.name) || (path && st.title) || null,
       imdbId: (meta && (meta.imdb_id || (/^tt\d+$/.test(meta.id) ? meta.id : null))) || null,
       tmdbId: (meta && (meta.moviedb_id || meta.tmdb_id)) || null,
       season: si && typeof si.season === 'number' ? si.season : null,
       episode: si && typeof si.episode === 'number' ? si.episode : null,
       absEpisode: absEpisode,
       duration: knownDuration,
-      streamUrl: (st.stream && st.stream.type === 'Ready' && st.stream.content && st.stream.content.url) || null,
+      streamUrl: streamUrl || null,
       hasNext: !!(nv && nv.deepLinks && nv.deepLinks.player),
     };
   }
@@ -870,7 +876,7 @@
     const tidbPromise = useTidb && tidbParams ? fetchTheIntroDB(tidbParams, duration) : Promise.resolve([]);
 
     let anime = null;
-    if (useAni || (useTidb && isAnimeNative)) {
+    if ((useAni && !String(info.videoId).startsWith('local:')) || (useTidb && isAnimeNative)) {
       const idx = await AnimeMap.load();
       anime = resolveAnime(idx, q);
     }

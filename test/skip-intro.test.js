@@ -13,15 +13,35 @@ function load(fetch) {
   const window = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
   const timers = [];
   vm.runInNewContext(source, {
-    window, fetch, AbortController, URLSearchParams, TextDecoder, performance,
+    window, fetch, AbortController, URLSearchParams, TextDecoder, TextEncoder, performance,
     document: { addEventListener() {}, removeEventListener() {}, createElement: element, getElementById: () => null, querySelector: () => null, head: element(), body: element(), documentElement: element() },
     location: { hash: '' }, localStorage: { getItem: () => null }, console: { log() {}, warn() {}, error() {} }, CustomEvent: class {},
     setTimeout: (run, ms) => timers.push({ run, ms }), clearTimeout() {}, setInterval: () => 0, clearInterval() {}, requestAnimationFrame() {},
   });
-  return { plugin: window.SkipIntro, timers };
+  return { plugin: window.SkipIntro, timers, window };
 }
 const { parseMkvChapters, alignToChapters, mergeSegments } = load().plugin._internals;
 const plain = (x) => JSON.parse(JSON.stringify(x)); // objects from the vm have other prototypes
+
+test('a direct stream has a stable edit key without revealing its URL', async () => {
+  const { plugin, window } = load();
+  window.crypto = require('node:crypto').webcrypto;
+  const url = 'https://example.test/file.mkv?token=example';
+  window.core = { getState: async () => ({ title: url, stream: { type: 'Ready', content: { url } } }) };
+  const c = plugin.controller;
+  c.video = { duration: 800 };
+  c.load = () => {};
+  await c.pollInfo();
+  const id = c.info.videoId;
+  assert.match(id, /^local:[0-9a-f]{64}$/);
+  assert.equal(c.info.name, null);
+  c.reset();
+  await c.pollInfo();
+  assert.equal(c.info.videoId, id);
+  window.core = { getState: async () => ({ selected: { subtitlesPath: { id: 'tt112233' } } }) };
+  await c.pollInfo();
+  assert.equal(c.info.videoId, 'tt112233');
+});
 
 test('IMDb lookup uses the compact anime map when the full download fails', async () => {
   const calls = [];
