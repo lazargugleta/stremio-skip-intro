@@ -1,28 +1,28 @@
 name: Linux helper
 
 on:
+  workflow_call:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'linux/**'
-      - 'skip-intro.plugin.js'
-      - 'docs/install-linux.sh'
-      - '.github/workflows/linux-helper.yml'
+
+permissions:
+  contents: read
 
 jobs:
   build:
     # An older Ubuntu, so the library runs with any newer glibc (including Stremio's Flatpak runtime).
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Install compilers
         run: sudo apt-get update -q && sudo apt-get install -y -q gcc gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
       - name: Build
         run: bash linux/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: libskipintro
+          retention-days: 1
           path: linux/libskipintro-*.so
           if-no-files-found: error
 
@@ -34,8 +34,10 @@ jobs:
     env:
       APP_ID: com.stremio.Stremio
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
         with:
           name: libskipintro
           path: built
@@ -102,10 +104,11 @@ jobs:
           '
 
       - name: Upload logs
-        if: always()
-        uses: actions/upload-artifact@v4
+        if: failure()
+        uses: actions/upload-artifact@v7
         with:
           name: smoke-logs
+          retention-days: 1
           path: |
             ${{ env.DIR }}/skipintro.log
             stremio.out
@@ -117,9 +120,11 @@ jobs:
     timeout-minutes: 30
     env:
       APP_ID: com.stremio.Stremio
-      SKIPINTRO_REPO_RAW: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}
+      SKIPINTRO_REPO_RAW: file://${{ github.workspace }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Install Flatpak and Stremio
         run: |
