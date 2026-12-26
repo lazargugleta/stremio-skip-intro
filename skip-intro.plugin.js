@@ -821,6 +821,7 @@
 
   /** Credits and previews belong in the second half of the file, intros and recaps in the first. */
   function isPlausible(s, duration) {
+    if (s.source === 'Manual') return true;
     if (s.type === 'commercial') return true;
     return s.type === 'outro' || s.type === 'preview' ? s.start >= duration / 2 : s.start < duration / 2;
   }
@@ -839,7 +840,7 @@
         .sort((a, b) => b.votes - a.votes);
       for (const s of found) {
         const same = segs.filter((o) => o.type === s.type);
-        if (!same.length || ((s.source === 'Chapter' || s.votes >= 2) && same.every((o) => s.end <= o.start || s.start >= o.end))) segs.push(s);
+        if (!same.length || ((s.source === 'Chapter' || s.source === 'Manual' || s.votes >= 2) && same.every((o) => s.end <= o.start || s.start >= o.end))) segs.push(s);
         done.add(s.type);
       }
     }
@@ -881,13 +882,36 @@
     const atoms = [];
     const chaptersPromise = asBool(settings.si_chapters) ? fetchChapters(info.streamUrl, atoms) : Promise.resolve([]);
     const [ani, tidb, tidbAnime, chapters] = await Promise.all([aniPromise, tidbPromise, tidbAnimePromise, chaptersPromise]);
-    const segments = mergeSegments([chapterSegments(atoms, chapters, duration), ani, alignToChapters(tidb, chapters, duration), alignToChapters(tidbAnime, chapters, duration)], duration);
-    return { segments: adjustTimes(segments, duration), ids: q, anime, chapters, failed: !!(tidb.failed || tidbAnime.failed) };
+    const automatic = mergeSegments([chapterSegments(atoms, chapters, duration), ani, alignToChapters(tidb, chapters, duration), alignToChapters(tidbAnime, chapters, duration)], duration);
+    const segments = applyEdits(automatic, readEdits(info, duration), duration);
+    return { segments, automatic, ids: q, anime, chapters, failed: !!(tidb.failed || tidbAnime.failed) };
+  }
+
+  // A local edit replaces only its category for this episode and runtime. An empty list mutes that category.
+  const editKey = (info, duration) => 'skipintro.edits.' + info.videoId + '/' + Math.round(duration);
+  function readEdits(info, duration) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(editKey(info, duration)));
+      if (saved && Object.entries(saved).every(([type, rows]) => validRows(type, rows, duration))) return saved;
+    } catch (_) { /* Storage may be disabled. */ }
+    return {};
+  }
+
+  function validRows(type, rows, duration) {
+    return Object.hasOwn(LABELS, type) && Array.isArray(rows) && rows.length <= 100 &&
+      rows.every((r, i) => r && Number.isFinite(r.start) && Number.isFinite(r.end) && r.start >= 0 &&
+        r.end <= duration && r.end - r.start >= MIN_SEGMENT_S && (!i || rows[i - 1].end <= r.start));
+  }
+
+  function applyEdits(automatic, edits, duration) {
+    const manual = Object.entries(edits).flatMap(([type, rows]) => rows.map(({ start, end }) => ({ type, start, end, source: 'Manual' })));
+    const keep = automatic.filter((s) => !Object.hasOwn(edits, s.type));
+    return adjustTimes(mergeSegments([manual, keep], duration), duration);
   }
 
   function adjustTimes(segments, duration) {
     return segments.map((s, i) => {
-      if (s.type !== 'intro' && s.type !== 'outro') return s;
+      if (s.source === 'Manual' || (s.type !== 'intro' && s.type !== 'outro')) return s;
       const offset = (edge) => Math.max(-5, Math.min(5, Number(settings['si_' + s.type + '_' + edge]) || 0));
       const start = Math.max(0, s.start + offset('start'));
       const next = segments[i + 1];
@@ -915,6 +939,11 @@
 #si-options input[type=checkbox]{width:1.2em;height:1.2em}
 #si-options :focus-visible,#si-settings:focus-visible{outline:2px solid #d0c0ff;outline-offset:3px}
 #si-options [role=status]:not(:empty){padding:.75rem 1.2rem;color:#ffd98e}
+#si-options details{padding:.9rem 1.2rem;background:#201d29}
+#si-options summary{cursor:pointer;font-weight:600}
+#si-options .si-row{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap;margin:.65rem 0}
+#si-options .si-row input{width:6.25rem}
+#si-options .si-row small{color:#c1bad4}
 #skipintro-root{position:absolute;right:4.5%;bottom:4.5rem;z-index:2147483000;display:flex;gap:.8em;align-items:center;
   pointer-events:none;opacity:0;transform:translateY(10px);transition:opacity .25s ease,transform .25s ease,bottom .2s ease;
   font-family:"Netflix Sans","Helvetica Neue","Segoe UI",Roboto,Ubuntu,Arial,sans-serif;font-size:clamp(14px,1.15vw,22px)}
@@ -943,6 +972,100 @@
 #skipintro-toast.si-visible{opacity:1;transform:translate(-50%,0)}
 `;
 
+  function segmentEditor(form, status) {
+    const { info, video } = controller;
+    if (!info || !video || !Number.isFinite(video.duration)) return;
+    const duration = video.duration;
+    const key = editKey(info, duration);
+    let edits = readEdits(info, duration);
+    const box = document.createElement('details');
+    box.innerHTML = '<summary>Edit skip times</summary><p>Seconds from the start. Changes stay on this device for this cut.</p>' +
+      '<div class="si-row"><select aria-label="Segment type"></select><button type="button">Restore automatic</button></div><div class="si-rows"></div>' +
+      '<div class="si-row"><button type="button" class="si-rescan">Rescan</button><small></small></div>';
+    form.append(box);
+    const select = box.querySelector('select');
+    for (const type of Object.keys(LABELS)) select.add(new Option(LABELS[type].replace('Skip ', ''), type));
+    const rows = box.querySelector('.si-rows');
+    const report = box.querySelector('.si-rescan + small');
+    const current = () => controller.info && controller.video === video && editKey(controller.info, video.duration) === key;
+    const save = (next) => {
+      if (!current()) { status.textContent = 'The video changed. Reopen skip settings.'; return; }
+      try {
+        if (Object.keys(next).length) localStorage.setItem(key, JSON.stringify(next));
+        else localStorage.removeItem(key);
+      } catch (_) { status.textContent = 'Storage is full or unavailable. No changes were saved.'; return; }
+      edits = next;
+      controller.segments = applyEdits(controller.lastResult?.automatic || [], edits, duration);
+      controller.dismissed.clear();
+      status.textContent = 'Saved.';
+      render();
+    };
+    const render = () => {
+      const type = select.value;
+      const list = (edits[type] ?? controller.lastResult?.automatic?.filter((s) => s.type === type) ?? []);
+      rows.replaceChildren();
+      report.textContent = controller.loading ? 'Searching…' : Object.hasOwn(edits, type) ? (list.length ? 'Manual' : 'Hidden') : 'Automatic';
+      for (let i = 0; i <= list.length; i++) {
+        const row = document.createElement('div');
+        row.className = 'si-row';
+        const fields = ['start', 'end'].map((edge) => {
+          const input = document.createElement('input');
+          input.type = 'number';
+          input.step = 'any';
+          input.min = '0';
+          input.max = String(duration);
+          input.placeholder = edge;
+          input.setAttribute('aria-label', edge + ' seconds');
+          if (list[i]) input.value = String(list[i][edge]);
+          const now = document.createElement('button');
+          now.type = 'button';
+          now.textContent = 'Now';
+          now.setAttribute('aria-label', 'Use playback time for ' + edge);
+          now.onclick = () => { input.value = String(Math.round(video.time * 1000) / 1000); };
+          row.append(input, now);
+          return input;
+        });
+        const commit = document.createElement('button');
+        commit.type = 'button';
+        commit.textContent = list[i] ? 'Save' : 'Add';
+        commit.onclick = () => {
+          const next = list.map(({ start, end }) => ({ start, end }));
+          next[i] = { start: fields[0].valueAsNumber, end: fields[1].valueAsNumber };
+          next.sort((a, b) => a.start - b.start);
+          if (!validRows(type, next, duration)) {
+            status.textContent = 'Enter a range of at least 3 seconds inside the video. Ranges of the same type cannot overlap.';
+            return;
+          }
+          save({ ...edits, [type]: next });
+        };
+        row.append(commit);
+        if (list[i]) {
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.textContent = 'Remove';
+          remove.onclick = () => save({ ...edits, [type]: list.filter((_, j) => i !== j).map(({ start, end }) => ({ start, end })) });
+          const source = document.createElement('small');
+          source.textContent = list[i].source || 'Manual';
+          row.append(remove, source);
+        }
+        rows.append(row);
+      }
+    };
+    select.onchange = render;
+    box.ontoggle = () => { if (box.open) render(); };
+    box.querySelector('button').onclick = () => {
+      const next = { ...edits };
+      delete next[select.value];
+      save(next);
+    };
+    box.querySelector('.si-rescan').onclick = async () => {
+      if (!current() || controller.loading) return;
+      report.textContent = 'Searching…';
+      await controller.load(info, duration);
+      if (current()) render();
+    };
+  }
+
   function openSettings() {
     if (document.getElementById('si-options')) return;
     ui.ensure(controller.findContainer());
@@ -951,7 +1074,9 @@
     dialog.setAttribute('aria-labelledby', 'si-title');
     dialog.innerHTML = '<form method="dialog"><header><strong id="si-title">Skip settings</strong><button type="submit">Done</button></header><div role="status"></div></form>';
     const form = dialog.querySelector('form');
+    form.noValidate = true;
     const status = form.querySelector('[role=status]');
+    segmentEditor(form, status);
     for (const s of SETTINGS_SCHEMA) {
       if (s.type === 'input') continue; // Do not put API keys in the player.
       const label = document.createElement('label');
@@ -1436,7 +1561,7 @@
       segments: controller.segments,
     }),
     // Exposed for debugging and tests.
-    _internals: { MpvBridge, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, adjustTimes, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
+    _internals: { MpvBridge, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, adjustTimes, applyEdits, validRows, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
   };
 
   initSettings()
