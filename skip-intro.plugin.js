@@ -961,6 +961,7 @@
       if (!result?.detected) return;
       result.automatic = withHints(result.detected, hints, video.duration, result.anime);
       controller.segments = applyEdits(result.automatic, readEdits(info, video.duration), video.duration);
+      refreshEditor();
       ui.hide();
     } catch (_) { /* An unreadable subtitle must not interrupt playback. */ }
   }
@@ -1083,7 +1084,11 @@
 #skipintro-toast.si-visible{opacity:1;transform:translate(-50%,0)}
 `;
 
-  function segmentEditor(form, status) {
+  function refreshEditor() {
+    document.getElementById('si-options')?.dispatchEvent(new CustomEvent('si-times'));
+  }
+
+  function segmentEditor(status) {
     const { info, video } = controller;
     if (!info || !video || !Number.isFinite(video.duration)) return;
     const duration = video.duration;
@@ -1093,10 +1098,12 @@
     box.innerHTML = '<summary>Edit skip times</summary><p>Seconds from the start. Changes stay on this device for this cut.</p>' +
       '<div class="si-row"><select aria-label="Segment type"></select><button type="button">Restore automatic</button></div><div class="si-rows"></div>' +
       '<div class="si-row"><button type="button" class="si-rescan">Rescan</button><small></small></div>';
-    form.append(box);
+    status.after(box);
     const select = box.querySelector('select');
     for (const type of Object.keys(LABELS)) select.add(new Option(LABELS[type].replace('Skip ', ''), type));
     const rows = box.querySelector('.si-rows');
+    let dirty = false;
+    rows.oninput = () => { dirty = true; };
     const report = box.querySelector('.si-rescan + small');
     const current = () => controller.info && controller.video === video && editKey(controller.info, video.duration) === key;
     const files = document.createElement('div');
@@ -1122,7 +1129,6 @@
         localStorage.setItem(LIBRARY_KEY, json);
         status.textContent = 'Imported ' + items.length + ' video(s). Local edits still take priority.';
         await controller.load(info, duration);
-        if (current()) render();
       } catch (e) { status.textContent = 'Could not import. ' + e.message; }
     };
     download.onclick = () => {
@@ -1137,10 +1143,10 @@
     };
     clear.onclick = async () => {
       if (!current() || !window.confirm('Clear all imported timings on this device? Manual edits will stay.')) return;
-      localStorage.removeItem(LIBRARY_KEY);
+      try { localStorage.removeItem(LIBRARY_KEY); }
+      catch (_) { status.textContent = 'Could not clear imports. Storage is unavailable.'; return; }
       status.textContent = 'Imported times cleared.';
       await controller.load(info, duration);
-      if (current()) render();
     };
     const save = (next) => {
       if (!current()) { status.textContent = 'The video changed. Reopen skip settings.'; return; }
@@ -1155,6 +1161,7 @@
       render();
     };
     const render = () => {
+      dirty = false;
       const type = select.value;
       const list = (edits[type] ?? controller.lastResult?.automatic?.filter((s) => s.type === type) ?? []);
       rows.replaceChildren();
@@ -1175,7 +1182,7 @@
           now.type = 'button';
           now.textContent = 'Now';
           now.setAttribute('aria-label', 'Use playback time for ' + edge);
-          now.onclick = () => { input.value = String(Math.round(video.time * 1000) / 1000); };
+          now.onclick = () => { dirty = true; input.value = String(Math.round(video.time * 1000) / 1000); };
           row.append(input, now);
           return input;
         });
@@ -1216,7 +1223,12 @@
       if (!current() || controller.loading) return;
       report.textContent = 'Searching…';
       await controller.load(info, duration);
-      if (current()) render();
+    };
+    return () => {
+      if (!current()) { box.remove(); return false; }
+      if (box.open && !dirty) render();
+      else if (!controller.loading && dirty) report.textContent = 'Unsaved changes';
+      return true;
     };
   }
 
@@ -1230,7 +1242,10 @@
     const form = dialog.querySelector('form');
     form.noValidate = true;
     const status = form.querySelector('[role=status]');
-    segmentEditor(form, status);
+    let updateEditor = segmentEditor(status);
+    dialog.addEventListener('si-times', () => {
+      if (!updateEditor?.()) updateEditor = segmentEditor(status);
+    });
     for (const s of SETTINGS_SCHEMA) {
       if (s.type === 'input') continue; // Do not put API keys in the player.
       const label = document.createElement('label');
@@ -1516,11 +1531,13 @@
     async load(info, duration, attempt = 0) {
       const req = ++this.reqId;
       this.loading = true;
+      refreshEditor();
       try {
         const result = await resolveSegments(info, duration, (local) => {
           if (req !== this.reqId || this.lastResult || !local.segments.length) return;
           this.segments = local.segments;
           this.lastResult = local;
+          refreshEditor();
         });
         if (req !== this.reqId) return;
         this.segments = result.segments;
@@ -1532,7 +1549,10 @@
       } catch (e) {
         warn('failed to load segments', e);
       } finally {
-        if (req === this.reqId) this.loading = false;
+        if (req === this.reqId) {
+          this.loading = false;
+          refreshEditor();
+        }
       }
     },
 
