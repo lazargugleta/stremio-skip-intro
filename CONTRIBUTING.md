@@ -19,5 +19,5 @@ Wait for **verify**, resolve open review conversations and keep your branch up t
 ## Publish an Android release
 
 1. Change `version` in `android/gradle.properties` in the patch pull request. Use three numbers separated by dots. Run the [local Android build](README.md#development) and check the resulting bundle in Morphe.
-2. After merging, tag the tested revision `android-vX.Y.Z` and push the tag to this fork. The [release workflow](.github/workflows/android-release.yml) checks the version, builds the bundle and attaches the `.mpp` and `patches-bundle.json` files to the release.
-3. Download that JSON asset. Open a separate pull request to update `patches-bundle.json` at the repository root. Verify the URL, version and release asset before merging. Morphe reads this file on `main`, so the previous bundle stays available during review.
+2. After merging, tag the tested revision `android-vX.Y.Z` and push the tag to this fork. The [release workflow](.github/workflows/android-release.yml) checks the version, builds the bundle and attaches the `.mpp`, `patches-bundle.json` and `patches-list.json` files to the release.
+3. Download both JSON assets. Open a separate pull request to update those files at the repository root. Verify the URL, version and release asset before merging. Morphe reads `patches-bundle.json` on `main`, so the previous bundle stays available during review.
