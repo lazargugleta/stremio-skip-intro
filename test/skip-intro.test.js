@@ -23,6 +23,23 @@ function load(fetch) {
 const { parseMkvChapters, alignToChapters, mergeSegments } = load().plugin._internals;
 const plain = (x) => JSON.parse(JSON.stringify(x)); // objects from the vm have other prototypes
 
+test('IMDb lookup uses the compact anime map when the full download fails', async () => {
+  const calls = [];
+  const { plugin } = load(async (url) => {
+    calls.push(url.split('/').pop());
+    return calls.length === 1 ? new Response('', { status: 503 })
+      : Response.json([{ imdb_id: ['tt22248376'], mal_id: 52991, tvdb_id: 424536, season: { tvdb: 1 } }]);
+  });
+  const { AnimeMap, parseVideoId, resolveAnime } = plugin._internals;
+  const idx = await AnimeMap.load();
+  const anime = resolveAnime(idx, parseVideoId('tt22248376:1:27'));
+  assert.deepEqual(calls, ['anime-list-full.json', 'anime-list-mini.json']);
+  assert.equal(anime.mal, 52991);
+  assert.equal(anime.ep, 27);
+  assert.equal(await AnimeMap.load(), idx);
+  assert.equal(calls.length, 2);
+});
+
 /** The start of a Matroska file with these chapter times (seconds). */
 function mkv(starts) {
   const el = (id, body) => {
