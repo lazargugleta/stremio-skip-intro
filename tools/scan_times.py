@@ -85,6 +85,51 @@ def snap(t, boundaries):
     return near if abs(near - t) <= 2 else t
 
 
+def credit_frame(pixels, allow_color):
+    """Look for multiple rows of text over a mostly uniform background."""
+    dark = sum(pixels.count(n) for n in range(29))
+    if dark < len(pixels) * .85:
+        if not allow_color:
+            return False
+        # A colored title card also has a strong background peak in its luma histogram.
+        hist = Counter(pixels[::5])
+        peak = max(hist, key=hist.get)
+        if sum(hist[v] for v in range(peak - 7, peak + 8)) < len(pixels) * .13:
+            return False
+    lines = []
+    for y in range(72):
+        row = pixels[y * 128:(y + 1) * 128]
+        if max(row) - min(row) >= 55 and sum(abs(x - z) >= 38 for x, z in zip(row, row[1:])) >= 8:
+            lines.append(y)
+    return len(lines) >= 5 and lines[-1] - lines[0] >= 12
+
+
+def visual_credits(path, duration, edges, args):
+    # Scan at two frames per second. Stop each region at the last positive frame,
+    # even if a scene or a title card follows it before the end of the film.
+    limit = args.movie_credits if args.movie else args.max_credits
+    start = max(duration / 2, duration - limit)
+    data = run("ffmpeg", "-v", "error", "-protocol_whitelist", "file", "-ss", str(start), "-i", str(path),
+               "-an", "-vf", "fps=2,scale=128:72,format=gray", "-f", "rawvideo", "-").stdout
+    size = 128 * 72
+    samples = len(data) // size
+    count = first = last = 0
+    for i in range(samples + 1):
+        if i < samples and credit_frame(data[i * size:(i + 1) * size], not args.black_only):
+            if count == 0:
+                first = i
+            count += 1
+            last = i
+        if count and (i == samples or i - last > 3):
+            length = last - first + 1
+            if length >= args.minimum * 2 and count >= length * .75:
+                a = snap(start + first / 2, edges)
+                b = snap(min(duration, start + (last + 1) / 2), edges)
+                if 0 <= a < b <= duration and args.minimum <= b - a <= limit:
+                    yield dict(type="outro", start=a, end=b)
+            count = 0
+
+
 def analyze(path, args):
     meta = probe(path)
     duration = float(meta["format"]["duration"])
@@ -92,6 +137,14 @@ def analyze(path, args):
         raise ValueError("Expected a finite video under 24 hours.")
     rows = list(chapters(meta, duration))
     edges = [0, duration] + [float(c["start_time"]) for c in meta.get("chapters", [])]
+    if args.keyframes:
+        keys = run("ffprobe", "-v", "error", "-protocol_whitelist", "file", "-select_streams", "v:0",
+                   "-skip_frame", "nokey", "-show_entries", "frame=best_effort_timestamp_time",
+                   "-of", "json", str(path)).stdout
+        edges.extend(float(f["best_effort_timestamp_time"]) for f in json.loads(keys)["frames"]
+                     if "best_effort_timestamp_time" in f)
+    if args.visual and not any(row["type"] == "outro" for row in rows):
+        rows.extend(visual_credits(path, duration, edges, args))
     windows = {}
     tracks = [s for s in meta.get("streams", []) if s["codec_type"] == "audio"]
     if tracks and not args.movie and not args.no_audio:
@@ -163,7 +216,8 @@ def scan(args):
             video += f":{season}:{number}"
         stat = path.stat()
         key = json.dumps([str(path.resolve()), stat.st_size, stat.st_mtime_ns, args.language,
-                          args.movie, args.no_audio, args.percent, args.max_intro, args.max_credits])
+                          args.movie, args.no_audio, args.percent, args.max_intro, args.max_credits, args.minimum,
+                          args.visual, args.movie_credits, args.black_only, args.keyframes])
         data = cache.get(key)
         if data is None:
             print("Analyzing", video, file=sys.stderr)
@@ -200,6 +254,10 @@ def main():
     parser.add_argument("--minimum", type=int, default=15)
     parser.add_argument("--max-intro", type=int, default=120)
     parser.add_argument("--max-credits", type=int, default=450)
+    parser.add_argument("--visual", action="store_true", help="Look for text on black or colored credit screens")
+    parser.add_argument("--black-only", action="store_true", help="Only accept credits on a dark background")
+    parser.add_argument("--movie-credits", type=int, default=900, help="Movie credits window in seconds")
+    parser.add_argument("--keyframes", action="store_true", help="Snap to nearby video keyframes (slower)")
     parser.add_argument("--cache", type=Path, help="Private .json analysis cache to reuse on future scans")
     parser.add_argument("--rescan", action="store_true", help="Ignore cached analysis")
     parser.add_argument("-o", "--output", type=Path, default=Path("skip-times.json"))
@@ -208,6 +266,8 @@ def main():
         parser.error("Specify a provider ID and an existing series folder or movie file.")
     if not 1 <= args.percent <= 50 or not 3 <= args.minimum <= args.max_intro <= 300 or not args.minimum <= args.max_credits <= 1800:
         parser.error("Check the scan percentage and duration limits.")
+    if not args.minimum <= args.movie_credits <= 1800 or (args.black_only and not args.visual):
+        parser.error("Use --black-only with --visual and a movie credits limit of at most 1800 seconds.")
     if args.output.exists() or (args.cache and args.cache.resolve() == args.output.resolve()):
         parser.error("Choose a new output file separate from the cache.")
     try:

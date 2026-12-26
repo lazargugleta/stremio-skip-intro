@@ -2,7 +2,7 @@ from argparse import Namespace
 import random
 import unittest
 
-from tools.scan_times import chapters, match_season, repeated, snap
+from tools.scan_times import chapters, credit_frame, match_season, repeated, snap
 
 
 class ScanTests(unittest.TestCase):
@@ -29,3 +29,17 @@ class ScanTests(unittest.TestCase):
         rows = [dict(start_time="10", end_time="28", tags={"title": "[SponsorBlock] Sponsor"}),
                 dict(start_time="28", end_time="350", tags={"title": "OP"})]
         self.assertEqual(list(chapters({"chapters": rows}, 350)), [dict(type="commercial", start=10, end=28)])
+
+    def test_multiple_lines_on_black_or_color_but_not_solid_frames_or_a_single_subtitle(self):
+        def frame(bg, lines):
+            data = bytearray([bg]) * (128 * 72)
+            for y in lines:
+                for x in range(40, 85, 3):
+                    data[y * 128 + x] = 240
+            return data
+        rows = range(12, 50, 3)
+        self.assertTrue(credit_frame(frame(0, rows), False))
+        self.assertTrue(credit_frame(frame(110, rows), True))
+        self.assertFalse(credit_frame(frame(110, rows), False))
+        self.assertFalse(credit_frame(frame(0, []), True))
+        self.assertFalse(credit_frame(frame(0, range(60, 68)), True))
