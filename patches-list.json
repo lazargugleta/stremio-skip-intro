@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "patches": [
     {
       "name": "Skip Intro",
@@ -63,7 +63,7 @@
         {
           "key": "actionIntro",
           "title": "Intro action (2.3.2)",
-          "description": "Show a button, skip once during playback, or hide this segment. Audio matches always need a tap.",
+          "description": "Show a button, skip once during playback, or hide this segment. An audio match needs a tap until two earlier episodes confirm it.",
           "required": true,
           "type": "kotlin.String",
           "default": "Button",
@@ -76,7 +76,7 @@
         {
           "key": "actionRecap",
           "title": "Recap action (2.3.2)",
-          "description": "Show a button, skip once during playback, or hide this segment. Audio matches always need a tap.",
+          "description": "Show a button, skip once during playback, or hide this segment. An audio match needs a tap until two earlier episodes confirm it.",
           "required": true,
           "type": "kotlin.String",
           "default": "Button",
@@ -89,7 +89,7 @@
         {
           "key": "actionCredits",
           "title": "Credits action (2.3.2)",
-          "description": "Show a button, skip once during playback, or hide this segment. Audio matches always need a tap.",
+          "description": "Show a button, skip once during playback, or hide this segment. An audio match needs a tap until two earlier episodes confirm it.",
           "required": true,
           "type": "kotlin.String",
           "default": "Button",
@@ -102,7 +102,7 @@
         {
           "key": "actionPreview",
           "title": "Preview action (2.3.2)",
-          "description": "Show a button, skip once during playback, or hide this segment. Audio matches always need a tap.",
+          "description": "Show a button, skip once during playback, or hide this segment. An audio match needs a tap until two earlier episodes confirm it.",
           "required": true,
           "type": "kotlin.String",
           "default": "Button",
