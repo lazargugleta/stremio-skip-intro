@@ -30,14 +30,21 @@ jobs:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          ./gradlew :patches:buildAndroid --no-daemon --stacktrace
+          ./gradlew :patches:buildAndroid :patches:generatePatchesList --no-daemon --stacktrace
+          version=$(sed -n 's/^version *= *//p' gradle.properties)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            version=$(sed -n 's/^version *= *//p' gradle.properties)
             [[ "$GITHUB_REF_NAME" == "android-v$version" ]]
           fi
+          jq -e --arg v "$version" '.version == $v and any(.patches[].compatiblePackages[]; .packageName == "com.stremio.one")' patches-list.json
+          bundle="patches/build/libs/patches-$version.mpp"
+          unzip -t "$bundle" classes.dex extensions/extension.mpe
+          cp "$bundle" "skip-intro-patches-$version.mpp"
       - uses: actions/upload-artifact@v7
         with:
           name: skip-intro-patches
-          path: android/patches/build/libs/*.mpp
+          path: |
+            android/skip-intro-patches-*.mpp
+            android/patches-list.json
           if-no-files-found: error
           retention-days: 1
