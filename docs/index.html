@@ -124,17 +124,19 @@
 
   /* Skip buttons (same look as the plugin) */
   .skips { position: absolute; right: 4.5%; bottom: 17%; z-index: 4; display: flex; gap: 10px; pointer-events: none;
-    opacity: 0; transform: translateY(10px); transition: opacity .3s var(--ease-out), transform .45s var(--ease-out); }
+    opacity: 0; transform: translateY(8px) scale(.98); transform-origin: bottom right; transition: opacity .18s ease, transform .28s cubic-bezier(.2,.8,.2,1); }
   .skips.on { opacity: 1; transform: none; pointer-events: auto; }
-  .sbtn { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: .5em; padding: .72em 1.45em; border-radius: 4px; cursor: pointer;
-    font: 650 clamp(12px, 1.35vw, 16px)/1 var(--body-font); white-space: nowrap; transition: background-color .15s ease, color .15s ease, transform .1s ease; }
-  .sbtn:active { transform: scale(.96); }
-  .sbtn svg { width: 1em; height: 1em; }
-  .sbtn.ghost { color: #fff; background: rgba(42, 42, 42, .6); border: 2px solid rgba(255, 255, 255, .78); }
-  .sbtn.ghost:hover { background: #fff; color: #141414; border-color: #fff; }
-  .sbtn.solid { color: #141414; background: #fff; border: 2px solid #fff; }
-  .sbtn.solid:hover { background: rgba(255, 255, 255, .84); }
-  .sbtn:focus-visible { outline-offset: 2px; }
+  .sbtn { display: inline-flex; align-items: center; justify-content: center; gap: .48em; padding: .82em 1.28em; min-height: 44px; border-radius: .85em;
+    cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.25); font: 600 clamp(12px, 1.35vw, 16px)/1.1 var(--body-font); white-space: nowrap;
+    transition: background-color .18s ease, border-color .18s ease, transform .2s cubic-bezier(.2,.8,.2,1); }
+  .sbtn:active { transform: scale(.97); transition-duration: .09s; }
+  .sbtn svg { width: 1.16em; height: 1.16em; }
+  .sbtn.ghost svg { color: #d5c5ff; }
+  .sbtn.ghost, .pill.ghost { color: #fff; background: rgba(19,18,30,.86); border: 1px solid rgba(255,255,255,.46); }
+  .sbtn.ghost:hover { background: #322e46; border-color: rgba(255,255,255,.8); }
+  .sbtn.solid, .pill.solid { color: #171423; background: #faf9ff; border: 1px solid transparent; }
+  .sbtn.solid:hover { background: #ebe5ff; }
+  .sbtn:focus-visible { outline: 3px solid #c8b5ff; outline-offset: 3px; box-shadow: 0 0 0 4px #171423; }
 
   .flash { position: absolute; inset: 0; z-index: 5; background: #fff; opacity: 0; pointer-events: none; }
   .flash.go { animation: flash .35s ease-out; }
@@ -201,9 +203,7 @@
   .map .what strong { display: block; color: var(--paper); font-weight: 600; font-size: 15px; margin-bottom: 8px; }
   .map .at { display: block; font: 500 12.5px/1 var(--body-font); font-variant-numeric: tabular-nums; color: var(--mist); margin-bottom: 6px; }
   .map .end { display: none; }
-  .pill { display: inline-block; margin: 0 6px 6px 0; border-radius: 4px; padding: 5px 10px; font: 650 13px/1 var(--body-font); white-space: nowrap; }
-  .pill.ghost { color: #fff; border: 2px solid rgba(255, 255, 255, .75); background: rgba(42, 42, 42, .6); }
-  .pill.solid { color: #141414; background: #fff; border: 2px solid #fff; }
+  .pill { display: inline-block; margin: 0 6px 6px 0; border-radius: .85em; padding: 8px 12px; font: 600 13px/1 var(--body-font); white-space: nowrap; }
   .none { font-style: italic; }
 
   /* Subtitles: lines against speech, before and after matching */
@@ -298,7 +298,8 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .streaks { animation: none !important; }
-    .skips, .sub, .scene, .sky { transition: none; }
+    .skips, .sub, .scene, .sky, .sbtn, .sbtn:active { transition: none; }
+    .sbtn:active { transform: none; }
   }
 </style>
 </head>
@@ -710,7 +711,7 @@
     skips.classList.toggle('on', !!key);
     if (!key) { skips.innerHTML = ''; if (hadFocus) pp.focus(); return; }
     if (key === 'intro') {
-      skips.innerHTML = '<button class="sbtn ghost" type="button" data-a="skip">Skip Intro</button>';
+      skips.innerHTML = '<button class="sbtn ghost" type="button" data-a="skip"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="m5 5 7 7-7 7m8-14 7 7-7 7"/></svg>Skip Intro</button>';
     } else {
       skips.innerHTML = '<button class="sbtn ghost" type="button" data-a="watch">Watch Credits</button>' +
         '<button class="sbtn solid" type="button" data-a="next">' + ICON_NEXT + 'Next Episode</button>';

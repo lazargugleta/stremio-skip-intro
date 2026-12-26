@@ -14,6 +14,7 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -21,6 +22,7 @@ import android.view.SurfaceView;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
@@ -55,7 +57,8 @@ final class Overlay {
     private static FrameLayout root;
     private static LinearLayout row;
     private static Button ghost, primary;
-    private static ValueAnimator countdown;
+    private static final PathInterpolator EASE_OUT = new PathInterpolator(.2f, .8f, .2f, 1f);
+    private static Runnable countdown;
     private static boolean watchdogRunning;
 
     private Overlay() {
@@ -124,9 +127,11 @@ final class Overlay {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         root.setVisibility(View.VISIBLE);
-        row.setAlpha(0f);
-        row.setTranslationY(dp(activity, 10));
-        row.animate().alpha(1f).translationY(0).setDuration(220).start();
+        row.animate().cancel();
+        boolean animate = motionEnabled();
+        row.setAlpha(animate ? 0f : 1f);
+        row.setTranslationY(animate ? dp(activity, 8) : 0);
+        if (animate) row.animate().alpha(1f).translationY(0).setInterpolator(EASE_OUT).setDuration(280).start();
         startWatchdog();
     }
 
@@ -195,30 +200,36 @@ final class Overlay {
         return false;
     }
 
+    private static boolean motionEnabled() {
+        return android.os.Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled();
+    }
+
     private static void startCountdown() {
         stopCountdown();
-        countdown = ValueAnimator.ofFloat(0f, 1f);
-        countdown.setDuration(COUNTDOWN_MS);
-        countdown.addUpdateListener(a -> primary.setFill((float) a.getAnimatedValue()));
-        countdown.addListener(new android.animation.AnimatorListenerAdapter() {
-            private boolean cancelled;
-
+        // Android's animation scale must never shorten the time to cancel autoplay.
+        long start = SystemClock.uptimeMillis();
+        boolean smooth = motionEnabled();
+        countdown = new Runnable() {
             @Override
-            public void onAnimationCancel(android.animation.Animator animation) {
-                cancelled = true;
+            public void run() {
+                if (countdown != this || mode != Mode.CREDITS) return;
+                long elapsed = SystemClock.uptimeMillis() - start;
+                if (elapsed >= COUNTDOWN_MS) {
+                    press(true);
+                    return;
+                }
+                primary.setFill((float) elapsed / COUNTDOWN_MS);
+                if (smooth) primary.postOnAnimation(this);
+                else main.postDelayed(this, Math.min(1000, COUNTDOWN_MS - elapsed));
             }
-
-            @Override
-            public void onAnimationEnd(android.animation.Animator animation) {
-                if (!cancelled && mode == Mode.CREDITS) press(true);
-            }
-        });
-        countdown.start();
+        };
+        main.post(countdown);
     }
 
     private static void stopCountdown() {
         if (countdown != null) {
-            countdown.cancel();
+            main.removeCallbacks(countdown);
+            primary.removeCallbacks(countdown);
             countdown = null;
         }
         if (primary != null) primary.setFill(0f);
@@ -324,8 +335,8 @@ final class Overlay {
         lp.bottomMargin = dp(activity, 96);
         root.addView(row, lp);
 
-        ghost = new Button(activity, false);
-        primary = new Button(activity, true);
+        ghost = new Button(activity);
+        primary = new Button(activity);
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         gap.rightMargin = dp(activity, 12);
@@ -341,12 +352,12 @@ final class Overlay {
 
     // -------------------------------------------------------------------------------------------
 
-    /** A Netflix-style button: ghost (dark glass, white outline) or primary (solid white). */
+    /** Match the desktop player's Skip and Next Episode controls. */
     @SuppressLint("ViewConstructor")
     static final class Button extends View {
         static final int ICON_NONE = 0, ICON_SKIP = 1, ICON_PLAY = 2;
 
-        private final boolean solid;
+        private boolean solid;
         private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -359,23 +370,25 @@ final class Overlay {
         private float progress;
         private boolean pressedLook;
 
-        Button(Context c, boolean solid) {
+        Button(Context c) {
             super(c);
-            this.solid = solid;
             setClickable(true);
             setFocusable(true);
-            text.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             text.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 15, getResources().getDisplayMetrics()));
             border.setStyle(Paint.Style.STROKE);
-            border.setStrokeWidth(dp(c, 2));
-            border.setColor(Color.argb(200, 255, 255, 255));
-            icon.setStyle(Paint.Style.FILL);
+            border.setStrokeWidth(dp(c, 1));
+            icon.setStrokeWidth(dp(c, 2));
+            icon.setStrokeCap(Paint.Cap.ROUND);
+            icon.setStrokeJoin(Paint.Join.ROUND);
             setElevation(dp(c, 4));
         }
 
         void configure(String label, int iconType, boolean primaryStyle) {
             this.label = label;
             this.iconType = iconType;
+            solid = primaryStyle;
+            icon.setStyle(iconType == ICON_SKIP ? Paint.Style.STROKE : Paint.Style.FILL);
             setContentDescription(label);
             requestLayout();
             invalidate();
@@ -390,47 +403,49 @@ final class Overlay {
         public void setPressed(boolean pressed) {
             super.setPressed(pressed);
             pressedLook = pressed;
-            animate().scaleX(pressed ? 0.96f : 1f).scaleY(pressed ? 0.96f : 1f).setDuration(90).start();
+            if (motionEnabled()) animate().scaleX(pressed ? .97f : 1f).scaleY(pressed ? .97f : 1f)
+                .setInterpolator(EASE_OUT).setDuration(pressed ? 90 : 180).start();
             invalidate();
         }
 
         @Override
         protected void onMeasure(int w, int h) {
-            int padH = dp(getContext(), 22), padV = dp(getContext(), 13);
+            int padH = dp(getContext(), 19), padV = dp(getContext(), 13);
             int iconW = iconType == ICON_NONE ? 0 : dp(getContext(), 17) + dp(getContext(), 9);
             int width = (int) (padH * 2 + iconW + text.measureText(label));
             int height = (int) (padV * 2 + text.getTextSize());
-            setMeasuredDimension(width, height);
+            setMeasuredDimension(width, Math.max(dp(getContext(), 48), height));
         }
 
         @Override
         protected void onDraw(Canvas c) {
-            float r = dp(getContext(), 4);
+            float r = dp(getContext(), 13);
+            border.setStrokeWidth(dp(getContext(), isFocused() ? 2 : 1));
+            border.setColor(isFocused() ? 0xffac87ff : 0x76ffffff);
             float inset = border.getStrokeWidth() / 2;
             rect.set(inset, inset, getWidth() - inset, getHeight() - inset);
 
             int fg;
             if (solid) {
-                bg.setColor(pressedLook ? Color.argb(210, 255, 255, 255) : Color.WHITE);
-                fg = Color.rgb(20, 20, 20);
-                fill.setColor(Color.argb(46, 0, 0, 0));
+                bg.setColor(pressedLook ? 0xffebe5ff : 0xfffaf9ff);
+                fg = 0xff171423;
+                fill.setColor(0xff7242cd);
             } else {
-                bg.setColor(pressedLook ? Color.WHITE : Color.argb(150, 42, 42, 42));
-                fg = pressedLook ? Color.rgb(20, 20, 20) : Color.WHITE;
-                fill.setColor(Color.argb(70, 255, 255, 255));
+                bg.setColor(pressedLook ? 0xff322e46 : 0xdc13121e);
+                fg = Color.WHITE;
+                fill.setColor(0xffc5aeff);
             }
             c.drawRoundRect(rect, r, r, bg);
             if (progress > 0) {
-                c.save();
-                c.clipRect(0, 0, getWidth() * progress, getHeight());
-                c.drawRoundRect(rect, r, r, fill);
-                c.restore();
+                float bottom = getHeight() - dp(getContext(), 4);
+                c.drawRoundRect(r, bottom - dp(getContext(), 3), r + (getWidth() - 2 * r) * progress,
+                    bottom, r, r, fill);
             }
-            if (!solid) c.drawRoundRect(rect, r, r, border);
+            if (!solid || isFocused()) c.drawRoundRect(rect, r, r, border);
 
             text.setColor(fg);
-            icon.setColor(fg);
-            float x = dp(getContext(), 22);
+            icon.setColor(solid ? fg : 0xffd5c5ff);
+            float x = dp(getContext(), 19);
             float cy = getHeight() / 2f;
             if (iconType != ICON_NONE) {
                 float s = dp(getContext(), 17);
@@ -449,15 +464,12 @@ final class Overlay {
                 path.lineTo(x + s * 0.15f, y + s);
                 path.close();
             } else {
-                float h = s / 2;
-                path.moveTo(x, y);
-                path.lineTo(x + h, y + h);
-                path.lineTo(x, y + s);
-                path.close();
-                path.moveTo(x + h, y);
-                path.lineTo(x + s, y + h);
-                path.lineTo(x + h, y + s);
-                path.close();
+                for (int i = 0; i < 2; i++) {
+                    float left = x + s * (.2f + i / 3f);
+                    path.moveTo(left, y + .2f * s);
+                    path.lineTo(left + .3f * s, y + .5f * s);
+                    path.lineTo(left, y + .8f * s);
+                }
             }
             c.drawPath(path, icon);
         }

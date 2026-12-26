@@ -1,7 +1,7 @@
 /**
  * @name Skip Intro
  * @description Skip intros, recaps, credits, previews and sponsor breaks. Edit times in the player or use chapters, automatic Jellyfin timings, AniSkip and TheIntroDB.
- * @version 0.3.0
+ * @version 0.3.1
  * @author stremio-skip-intro
  * @updateUrl https://raw.githubusercontent.com/lazargugleta/stremio-skip-intro/main/skip-intro.plugin.js
  */
@@ -18,7 +18,7 @@
   // Constants
   // ---------------------------------------------------------------------------
 
-  const VERSION = '0.3.0';
+  const VERSION = '0.3.1';
   const ANISKIP_API = 'https://api.aniskip.com/v2';
   const TIDB_API = 'https://api.theintrodb.org/v4';
   const ANIME_LIST_URL = 'https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json';
@@ -1151,31 +1151,38 @@
 #si-options .si-row input[type=password]{width:auto;flex:1;min-width:9rem;max-width:100%}
 #si-options .si-row small{color:#c1bad4}
 #skipintro-root{position:absolute;right:4.5%;bottom:4.5rem;z-index:2147483000;display:flex;gap:.8em;align-items:center;
-  pointer-events:none;opacity:0;transform:translateY(10px);transition:opacity .25s ease,transform .25s ease,bottom .2s ease;
-  font-family:"Netflix Sans","Helvetica Neue","Segoe UI",Roboto,Ubuntu,Arial,sans-serif;font-size:clamp(14px,1.15vw,22px)}
+  pointer-events:none;opacity:0;visibility:hidden;transform:translateY(8px) scale(.98);transform-origin:bottom right;
+  transition:opacity .18s ease,transform .28s cubic-bezier(.2,.8,.2,1),bottom .24s ease,visibility 0s .18s;
+  font-family:system-ui,"Segoe UI",Roboto,Ubuntu,Arial,sans-serif;font-size:clamp(14px,1.15vw,22px)}
 #skipintro-root.si-fixed{position:fixed}
-#skipintro-root.si-visible{opacity:1;transform:none;pointer-events:auto}
+#skipintro-root.si-visible{opacity:1;transform:none;pointer-events:auto;visibility:visible;transition-delay:0s}
 #skipintro-root.si-raised{bottom:9rem}
-#skipintro-root .si-btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:.55em;margin:0;padding:.75em 1.5em;
-  border-radius:4px;font:inherit;font-weight:600;letter-spacing:.01em;line-height:1;cursor:pointer;white-space:nowrap;
-  -webkit-font-smoothing:antialiased;box-shadow:0 2px 12px rgba(0,0,0,.35);
-  transition:background-color .15s ease,color .15s ease,border-color .15s ease,transform .1s ease}
-#skipintro-root .si-btn:active{transform:scale(.96)}
-#skipintro-root .si-ghost{color:#fff;background:rgba(42,42,42,.6);border:2px solid rgba(255,255,255,.75)}
-#skipintro-root .si-ghost:hover,#skipintro-root .si-ghost:focus-visible{background:#fff;color:#141414;border-color:#fff;outline:none}
-#skipintro-root .si-primary{color:#141414;background:#fff;border:2px solid #fff}
-#skipintro-root .si-primary:hover,#skipintro-root .si-primary:focus-visible{background:rgba(255,255,255,.82);border-color:rgba(255,255,255,.82);outline:none}
-#skipintro-root .si-fill{position:absolute;left:0;top:0;bottom:0;width:0;pointer-events:none}
-#skipintro-root .si-ghost .si-fill{background:rgba(255,255,255,.3)}
-#skipintro-root .si-ghost:hover .si-fill{background:rgba(0,0,0,.12)}
-#skipintro-root .si-primary .si-fill{background:rgba(0,0,0,.16)}
+#skipintro-root .si-btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;
+  min-height:44px;gap:.48em;margin:0;padding:.82em 1.28em;border:1px solid transparent;border-radius:.85em;
+  font:inherit;font-weight:600;line-height:1.1;cursor:pointer;white-space:nowrap;box-sizing:border-box;
+  -webkit-font-smoothing:antialiased;box-shadow:0 4px 16px rgba(0,0,0,.25);
+  transition:background-color .18s ease,border-color .18s ease,transform .2s cubic-bezier(.2,.8,.2,1)}
+#skipintro-root .si-ghost{color:#fff;background:rgba(19,18,30,.86);border-color:rgba(255,255,255,.46)}
+#skipintro-root .si-primary{color:#171423;background:#faf9ff}
+#skipintro-root .si-ghost:hover{background:#322e46;border-color:rgba(255,255,255,.8)}
+#skipintro-root .si-primary:hover{background:#ebe5ff}
+#skipintro-root .si-btn:focus-visible{outline:3px solid #c8b5ff;outline-offset:3px;box-shadow:0 0 0 4px #171423}
+#skipintro-root .si-btn:active{transform:scale(.97);transition-duration:.09s}
+#skipintro-root .si-fill{position:absolute;left:.9em;right:.9em;bottom:.25em;height:3px;pointer-events:none;
+  border-radius:4px;background:#c5aeff;transform:scaleX(0);transform-origin:left}
+#skipintro-root .si-primary .si-fill{background:#7242cd}
 #skipintro-root .si-label,#skipintro-root .si-icon{position:relative;z-index:1}
-#skipintro-root .si-icon{width:1.05em;height:1.05em;flex:none}
+#skipintro-root .si-icon{width:1.16em;height:1.16em;flex:none}
+#skipintro-root .si-ghost .si-icon{color:#d5c5ff}
 #skipintro-toast{position:absolute;left:50%;top:12%;z-index:2147483000;transform:translate(-50%,-6px);opacity:0;pointer-events:none;
-  padding:.55em 1.1em;border-radius:4px;background:rgba(20,20,20,.78);color:#fff;font:600 clamp(13px,1vw,18px) "Netflix Sans","Helvetica Neue","Segoe UI",Roboto,Arial,sans-serif;
+  padding:.65em 1.1em;border-radius:.85em;background:rgba(19,18,30,.86);color:#fff;font:600 clamp(13px,1vw,18px) system-ui,"Segoe UI",Roboto,Arial,sans-serif;
   transition:opacity .25s ease,transform .25s ease}
 #skipintro-toast.si-fixed{position:fixed}
 #skipintro-toast.si-visible{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){
+  #skipintro-root,#skipintro-root .si-btn,#skipintro-root .si-btn:active,#skipintro-toast{transition:none;transform:none}
+  #skipintro-toast,#skipintro-toast.si-visible{transform:translateX(-50%)}
+}
 `;
 
   function refreshEditor() {
@@ -1447,7 +1454,7 @@
 
   const ICONS = {
     play: '<svg class="si-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4l15 8-15 8z"/></svg>',
-    skip: '<svg class="si-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 5l9 7-9 7zM13 5l9 7-9 7z"/></svg>',
+    skip: '<svg class="si-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="m5 5 7 7-7 7m8-14 7 7-7 7"/></svg>',
   };
 
   const ui = {
@@ -1514,10 +1521,11 @@
     startCountdown(btn, seconds, action) {
       const fill = btn.querySelector('.si-fill');
       fill.style.transition = 'none';
-      fill.style.width = '0%';
+      fill.style.transform = 'scaleX(0)';
       void fill.offsetWidth; // restart transition
-      fill.style.transition = 'width ' + seconds + 's linear';
-      fill.style.width = '100%';
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      fill.style.transition = 'transform ' + seconds + 's ' + (reduced ? 'steps(' + seconds + ', end)' : 'linear');
+      fill.style.transform = 'scaleX(1)';
       this.countdownTimer = setTimeout(() => {
         this.countdownTimer = null;
         action();
@@ -1534,7 +1542,7 @@
       if (this.root) {
         for (const f of this.root.querySelectorAll('.si-fill')) {
           f.style.transition = 'none';
-          f.style.width = '0%';
+          f.style.transform = 'scaleX(0)';
         }
       }
     },
@@ -1792,7 +1800,7 @@
           id: id + (auto ? '#auto' : ''),
           auto,
           buttons: [
-            { label: 'Skip Credits', kind: 'ghost', countdown: auto ? countdown : null, onClick: skipCredits },
+            { label: 'Skip Credits', kind: 'ghost', icon: 'skip', countdown: auto ? countdown : null, onClick: skipCredits },
             { label: 'Next Episode', kind: 'primary', icon: 'play', isDefault: true, onClick: next },
           ],
         };
@@ -1804,7 +1812,7 @@
       return {
         id: id + (auto ? '#auto' : ''),
         auto,
-        buttons: [{ label: LABELS[seg.type], kind: 'ghost', icon: null, countdown: auto ? countdown : null, onClick: skip }],
+        buttons: [{ label: LABELS[seg.type], kind: 'ghost', icon: 'skip', countdown: auto ? countdown : null, onClick: skip }],
       };
     },
 
