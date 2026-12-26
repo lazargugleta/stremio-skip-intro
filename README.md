@@ -32,6 +32,18 @@ Select **Edit skip times → Import timings** and choose `jellyfin-times.json`. 
 - A library import needs a matching IMDb or TMDB ID and runtime within one second. A different release of the same length can still have different cuts. Check the times before enabling automatic skipping.
 - Local corrections take priority, followed by named chapters, imports and online results. **Clear imports** keeps manual edits. **Export video** saves the current times. Each import is limited to 3 MB.
 
+## Detect repeated segments in local files
+
+Use Python 3.10 or later, FFprobe and FFmpeg with the Chromaprint muxer. Check for `chromaprint` in `ffmpeg -muxers`. Run from the repository root. Supply the series IMDb or TMDB ID and a folder of episodes named with season and episode numbers such as `S01E02.mkv`.
+
+```sh
+python tools/scan_times.py tt1234567 "/media/Example" --cache skip-cache.json
+```
+
+The scanner checks named chapters and compares audio within each season. It needs at least two different episodes for audio matching. It adjusts the boundaries to nearby silences and chapter starts. Review `skip-times.json` in **Skip settings → Edit skip times → Import timings** before enabling automatic skips. Files stay local.
+
+Use `--language jpn` to prefer a Japanese track, `--specials` to include season zero, or `--no-audio` to skip fingerprinting. Use `--movie` with one movie file for chapter detection. Run `--help` for duration and window limits. The optional private cache contains file paths and fingerprints. Reuse it with a new output path (`-o new-times.json`) to scan only changed files, or add `--rescan` to rebuild. Keep a separate cache for each series.
+
 ## Subtitles (Windows)
 
 A second, separate plugin, `subtitles.plugin.js`. It adds an **Add subtitles** button to the player bar, which works even when the stream has no subtitles:
