@@ -61,7 +61,8 @@ static int env_flag(const char *name) {
 static void si_log(const char *fmt, ...) {
     if (!debug_mode) return;
     char path[PATH_MAX];
-    snprintf(path, sizeof path, "%s/skipintro.log", dir);
+    int written = snprintf(path, sizeof path, "%s/skipintro.log", dir);
+    if (written < 0 || (size_t)written >= sizeof path) return;
     FILE *f = fopen(path, "a");
     if (!f) return;
     time_t now = time(NULL);
@@ -78,7 +79,8 @@ static void si_log(const char *fmt, ...) {
 
 static char *read_file(const char *name, size_t *len_out) {
     char path[PATH_MAX];
-    snprintf(path, sizeof path, "%s/%s", dir, name);
+    int written = snprintf(path, sizeof path, "%s/%s", dir, name);
+    if (written < 0 || (size_t)written >= sizeof path) return NULL;
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
     if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
@@ -193,8 +195,8 @@ void webkit_user_content_manager_add_script(WebKitUserContentManager *manager, W
 
 static int is_stremio_process(void) {
     char exe[PATH_MAX];
-    ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
-    if (n <= 0) return 0;
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof exe);
+    if (n <= 0 || (size_t)n >= sizeof exe) return 0;
     exe[n] = '\0';
     const char *base = strrchr(exe, '/');
     base = base ? base + 1 : exe;
@@ -205,19 +207,20 @@ __attribute__((constructor))
 static void si_init(void) {
     // Only act inside Stremio. The library is also loaded into the launcher script's shell.
     if (!is_stremio_process()) return;
-    active = 1;
+    // Do not pass the library on to processes Stremio starts, even if the directory is invalid.
+    unsetenv("LD_PRELOAD");
 
     const char *custom = getenv("SKIPINTRO_DIR");
     const char *data = getenv("XDG_DATA_HOME");
     const char *home = getenv("HOME");
-    if (custom && *custom) snprintf(dir, sizeof dir, "%s", custom);
-    else if (data && *data) snprintf(dir, sizeof dir, "%s/stremio-skip-intro", data);
-    else snprintf(dir, sizeof dir, "%s/.local/share/stremio-skip-intro", home ? home : "/tmp");
+    int written;
+    if (custom && *custom) written = snprintf(dir, sizeof dir, "%s", custom);
+    else if (data && *data) written = snprintf(dir, sizeof dir, "%s/stremio-skip-intro", data);
+    else written = snprintf(dir, sizeof dir, "%s/.local/share/stremio-skip-intro", home ? home : "/tmp");
+    if (written < 0 || (size_t)written >= sizeof dir) return;
+    active = 1;
 
     debug_mode = env_flag("SKIPINTRO_DEBUG") || env_flag("SKIPINTRO_DEV");
     dev_mode = env_flag("SKIPINTRO_DEV");
     si_log("injector: loaded into pid %d", (int)getpid());
-
-    // Do not pass the library on to processes Stremio starts (WebKit's helpers, the server).
-    unsetenv("LD_PRELOAD");
 }
