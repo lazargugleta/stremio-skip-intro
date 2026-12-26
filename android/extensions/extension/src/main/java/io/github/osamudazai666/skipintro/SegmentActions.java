@@ -1,0 +1,44 @@
+package io.github.osamudazai666.skipintro;
+
+/** Morphe choices for the Media3 player. The order matches the four patch options. */
+public final class SegmentActions {
+    static final int INTRO = 0, RECAP = 1, CREDITS = 2, PREVIEW = 3;
+    private static final String[] LABELS = {"Skip Intro", "Skip Recap", "Skip Credits", "Skip Preview"};
+    private static volatile String[] modes = {"Button", "Button", "Button", "Button"};
+    private final boolean[] handled = new boolean[4];
+
+    public static void configure(String choices) {
+        String[] values = choices.split(",");
+        if (values.length != 4) return;
+        for (String mode : values) {
+            if (!mode.equals("Button") && !mode.equals("Auto") && !mode.equals("Off")) return;
+        }
+        modes = values;
+    }
+
+    static boolean enabled(int type) {
+        return !"Off".equals(modes[type]);
+    }
+
+    static boolean allOff() {
+        for (String mode : modes) if (!"Off".equals(mode)) return false;
+        return true;
+    }
+
+    static String label(int type) {
+        return LABELS[type];
+    }
+
+    static boolean joinRecap() {
+        return "Button".equals(modes[INTRO]) && "Button".equals(modes[RECAP]);
+    }
+
+    boolean automatic(int type, Lookup.Times times) {
+        if (handled[type] || !"Auto".equals(modes[type])) return false;
+        return !(type == INTRO && times.matchedIntro || type == CREDITS && times.matchedCredits);
+    }
+
+    void skipped(int type) {
+        handled[type] = true;
+    }
+}

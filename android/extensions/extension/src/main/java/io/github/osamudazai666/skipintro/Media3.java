@@ -14,6 +14,7 @@ public final class Media3 {
     private static WeakReference<FrameLayout> active = new WeakReference<>(null);
     private static WeakReference<Overlay.Button> button = new WeakReference<>(null);
     private static PlayerInfo info;
+    private static SegmentActions actions = new SegmentActions();
 
     private static final Runnable tick = () -> {
         FrameLayout view = active.get();
@@ -45,6 +46,7 @@ public final class Media3 {
             AudioScan.playing(null, true);
             hide();
             info = next;
+            actions = new SegmentActions();
             schedule();
         });
     }
@@ -70,7 +72,7 @@ public final class Media3 {
     private static void schedule() {
         main.removeCallbacks(tick);
         FrameLayout view = active.get();
-        if (view != null && info != null) main.post(tick);
+        if (view != null && info != null && !SegmentActions.allOff()) main.post(tick);
     }
 
     /** Recheck the item, ad state and time on the actual tap before issuing a seek. */
@@ -96,13 +98,17 @@ public final class Media3 {
             Lookup.Times times = Lookup.get(info.key());
             if (times == null) return false;
             long position = (long) api.getMethod("getCurrentPosition").invoke(player);
-            long target = times.targetAt(position, duration);
-            if (target < 0) return false;
-            if (tapped >= 0) {
-                if (target == tapped) api.getMethod("seekTo", long.class).invoke(player, target);
+            int type = times.typeAt(position, duration);
+            if (type < 0 || !SegmentActions.enabled(type)) return false;
+            long target = times.target(type);
+            if (tapped >= 0 && target != tapped) return false;
+            if (tapped >= 0 || actions.automatic(type, times) && !AudioScan.checkingPause(times, type, target)
+                && (boolean) api.getMethod("isPlaying").invoke(player)) {
+                api.getMethod("seekTo", long.class).invoke(player, target);
+                actions.skipped(type);
                 return false;
             }
-            show(view, times.label(target), target);
+            show(view, SegmentActions.label(type), target);
             return true;
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             return inactive();
