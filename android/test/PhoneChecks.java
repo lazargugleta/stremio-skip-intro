@@ -2,10 +2,12 @@ package io.github.osamudazai666.skipintro;
 
 import java.util.HexFormat;
 import java.util.List;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 /** Run with assertions enabled. No Android device or network is needed. */
 public final class PhoneChecks {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         Lookup.Times times = new Lookup.Times();
         times.durationMs = 200000;
         assert times.targetAt(12000, 200000) == -1;
@@ -39,5 +41,26 @@ public final class PhoneChecks {
         assert Chapters.parse(hex.parseHex(header + opening)).named(90).isEmpty();
         assert Chapters.parse(hex.parseHex(header + "45b9ff".repeat(10000) + opening)).starts().isEmpty();
         assert Chapters.parse(hex.parseHex(header + "b68c9100")).starts().isEmpty();
+
+        for (String row : Files.readAllLines(Path.of("../test/chapter-names.tsv"))) {
+            String[] fields = row.split("\t");
+            assert "intro".equals(Chapters.typeOf(fields[1])) : row;
+            assert "recap".equals(Chapters.typeOf(fields[2])) : row;
+            assert "outro".equals(Chapters.typeOf(fields[3])) : row;
+            assert "preview".equals(Chapters.typeOf(fields[4])) : row;
+        }
+        assert Chapters.typeOf("Opening the door") == null;
+        List<Lookup.Segment> segments = List.of(
+            new Lookup.Segment("recap", 0, 15, "Chapter", 1),
+            new Lookup.Segment("intro", 32, 60, "Chapter", 1),
+            new Lookup.Segment("outro", 140, 195, "Chapter", 1),
+            new Lookup.Segment("preview", 170, 185, "Chapter", 1));
+        Lookup.Times cues = Lookup.toTimes(Lookup.merge(List.of(segments), 200), 200000);
+        assert cues.targetAt(10000, 200000) == 15000;
+        assert "Skip Recap".equals(cues.label(15000));
+        assert cues.targetAt(40000, 200000) == 60000;
+        assert cues.targetAt(160000, 200000) == 170000;
+        assert cues.targetAt(172000, 200000) == 185000;
+        assert "Skip Preview".equals(cues.label(185000));
     }
 }

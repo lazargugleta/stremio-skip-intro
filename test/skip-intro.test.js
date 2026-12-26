@@ -245,6 +245,23 @@ test('chapter detection uses explicit ends, avoids partial words and rejects ove
   assert.deepEqual(plain(result), [{ type: 'commercial', start: 401, end: 426, source: 'Chapter' }]);
 });
 
+test('localized MKV labels work as whole chapter titles in all supported scripts', () => {
+  const { chapterSegments } = load().plugin._internals;
+  const titles = fs.readFileSync(path.join(__dirname, 'chapter-names.tsv'), 'utf8');
+  for (const row of titles.trim().split(/\r?\n/)) {
+    const [locale, opening, recap, credits, preview] = row.split('\t');
+    const atoms = [];
+    const starts = parseMkvChapters(mkv([0, 16, 40, 130, 160, 185], [recap, opening, 'Story', credits, preview, 'End']), atoms);
+    const found = chapterSegments(atoms, starts, 200);
+    assert.deepEqual(plain(found.map((s) => s.type)), ['recap', 'intro', 'outro', 'preview'], locale);
+  }
+  const standalone = (title) => chapterSegments([{ title, start: 0, end: 20 }], [], 90);
+  assert.equal(standalone('  GE\u0301NE\u0301RIQUE   de   de\u0301but...  ')[0].type, 'intro');
+  assert.equal(standalone('Vorspann der Geschichte').length, 0);
+  assert.equal(standalone('Next time we travel').length, 0);
+  assert.equal(chapterSegments([{ title: 'Opening', start: 0 }], [0], 90).length, 0);
+});
+
 test('times move to the chapters when the file opens with a recap', async () => {
   const { segments } = await load(server(() => 200)).plugin._internals.resolveSegments(info, S4E1.duration);
   const [intro, outro] = segments;

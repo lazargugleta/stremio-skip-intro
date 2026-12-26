@@ -1,7 +1,7 @@
 /**
  * @name Skip Intro
  * @description Skip intros, recaps, credits, previews and sponsor breaks. Scan playback locally or use chapters, Jellyfin, AniSkip and TheIntroDB.
- * @version 0.4.0
+ * @version 0.4.1
  * @author stremio-skip-intro
  * @updateUrl https://raw.githubusercontent.com/lazargugleta/stremio-skip-intro/main/skip-intro.plugin.js
  */
@@ -18,7 +18,7 @@
   // Constants
   // ---------------------------------------------------------------------------
 
-  const VERSION = '0.4.0';
+  const VERSION = '0.4.1';
   const ANISKIP_API = 'https://api.aniskip.com/v2';
   const TIDB_API = 'https://api.theintrodb.org/v4';
   const ANIME_LIST_URL = 'https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json';
@@ -764,22 +764,38 @@
     return [...new Set(starts)].sort((x, y) => x - y);
   }
 
+  // Keep these whole-title patterns consistent with the file scanner and phone player.
+  const CHAPTER_NAMES = {
+    intro: new RegExp('^(?:intro|op[0-9]*|opening(?: credits| theme| titles| sequence)?|title sequence|main titles|' +
+      'vorspann|générique(?: de début)?|cabecera|créditos iniciales|sigla(?: iniziale)?|titoli di testa|abertura|créditos de abertura|' +
+      'uvodna [šs]pica|уводна шпица|czołówka|заставка|начальные титры|' +
+      'オープニング(?:テーマ)?|片[头頭]曲?|오프닝)$', 'i'),
+    outro: new RegExp('^(?:outro|ed[0-9]*|ending(?: credits| theme)?|(?:end |closing )?credits|(?:end|closing) titles|' +
+      'abspann|générique de fin|créditos finales|sigla finale|titoli di coda|créditos finais|encerramento|' +
+      'odjavna [šs]pica|одјавна шпица|napisy końcowe|финальные титры|конечные титры|' +
+      'エンディング(?:テーマ)?|片尾曲?|엔딩)$', 'i'),
+    recap: new RegExp('^(?:recap|previously|(?:previously on|last time on|bisher bei|précédemment dans|anteriormente en|anteriormente em)(?: .+)?|' +
+      'was bisher geschah|précédemment|en el episodio anterior|en capítulos anteriores|nelle puntate precedenti|no episódio anterior|' +
+      'u prethodnoj epizodi|у претходној епизоди|prethodno|претходно|w poprzednim odcinku|в предыдущих сериях|' +
+      '前回のあらすじ|前情提要|지난 이야기)$', 'i'),
+    preview: new RegExp('^(?:preview|next (?:episode|time)(?: preview)?|next time on .+|' +
+      'vorschau|in der nächsten folge|dans le prochain épisode|au prochain épisode|en el próximo episodio|nel prossimo episodio|no próximo episódio|' +
+      'u sl(?:e|je)de[ćc]oj epizodi|у следећој епизоди|w następnym odcinku|в следующей серии|' +
+      '次回予告|下集[预預]告|다음 이야기)$', 'i'),
+    commercial: /^(?:ad(?:vertisement)?s?|commercials?|ad break|sponsor(?:ed segment)?|self[- ]promo(?:tion)?)(?: \d+)?$/i,
+  };
+
   function chapterSegments(chapters, starts, duration) {
-    const names = {
-      intro: /^(?:op\d*|opening(?: credits| theme)?|intro|title sequence|オープニング)$/i,
-      outro: /^(?:ed\d*|ending(?: credits| theme)?|(?:end |closing )?credits|エンディング)$/i,
-      recap: /^(?:recap|previously on(?: .+|…|\.{3})?|前回のあらすじ)$/i,
-      preview: /^(?:preview|next (?:episode|time)(?: preview)?|次回予告)$/i,
-      commercial: /^(?:ad(?:vertisement)?s?|commercials?|ad break|sponsor(?:ed segment)?|self[- ]promo(?:tion)?)(?: \d+)?$/i,
-    };
     const segments = [];
     for (const chapter of chapters) {
       if (!chapter.title) continue;
-      const name = chapter.title.replace(/^\s*\[SponsorBlock\]\s*/i, '').replace(/\0+$/, '').trim();
-      const type = Object.keys(names).find((key) => names[key].test(name));
+      const name = chapter.title.normalize('NFKC').replace(/^\s*\[SponsorBlock\]\s*/i, '')
+        .replace(/[\0\s.…!:]+$/u, '').trim().replace(/\s+/g, ' ');
+      const type = Object.keys(CHAPTER_NAMES).find((key) => CHAPTER_NAMES[key].test(name));
       if (!type) continue;
       const start = chapter.start;
-      const end = chapter.end ?? starts.find((t) => t > start) ?? duration;
+      const end = chapter.end ?? starts.find((t) => t > start) ?? (['outro', 'preview'].includes(type) ? duration : null);
+      if (end === null || end - start < MIN_SEGMENT_S) continue;
       // A missing next chapter must never turn an opening or ad into a skip to the end.
       if (end > duration + 1 || end - start > (type === 'outro' ? 900 : 180)) continue;
       segments.push({ type, start, end, source: 'Chapter' });

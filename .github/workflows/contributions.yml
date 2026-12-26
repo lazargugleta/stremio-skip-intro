@@ -40,7 +40,7 @@ jobs:
               echo "$name=true" >> "$GITHUB_OUTPUT"
             fi
           }
-          check android android .github/workflows/android-patches.yml .github/workflows/android-release.yml .github/workflows/contributions.yml
+          check android android test/chapter-names.tsv .github/workflows/android-patches.yml .github/workflows/android-release.yml .github/workflows/contributions.yml
           check linux linux skip-intro.plugin.js docs/install-linux.sh docs/uninstall-linux.sh .github/workflows/linux-helper.yml .github/workflows/contributions.yml
       - name: Test player plugins
         run: node --test test/*.test.js
