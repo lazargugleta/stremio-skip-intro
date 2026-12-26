@@ -1717,9 +1717,9 @@
   // Enter = press the visible button.
   const onKeyDown = (e) => {
     if (document.getElementById('si-options')) return;
-    if (e.key !== 'Enter' || !asBool(settings.si_shortcut) || !ui.isVisible() || !ui.primary) return;
+    if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || !asBool(settings.si_shortcut) || !ui.isVisible() || !ui.primary) return;
     const t = e.target;
-    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (t?.isContentEditable || t?.closest?.('button, a[href], input, textarea, select, summary, [role="button"]')) return;
     e.preventDefault();
     e.stopPropagation();
     ui.primary.click();
