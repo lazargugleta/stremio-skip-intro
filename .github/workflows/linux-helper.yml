@@ -11,12 +11,17 @@ jobs:
   build:
     # An older Ubuntu, so the library runs with any newer glibc (including Stremio's Flatpak runtime).
     runs-on: ubuntu-22.04
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Install compilers
-        run: sudo apt-get update -q && sudo apt-get install -y -q gcc gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+        timeout-minutes: 8
+        run: |
+          apt=(sudo apt-get -q -o Acquire::Retries=2 -o Acquire::http::Timeout=30)
+          "${apt[@]}" update
+          "${apt[@]}" install -y gcc gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
       - name: Build
         run: bash linux/build.sh
       - uses: actions/upload-artifact@v7
@@ -44,8 +49,9 @@ jobs:
 
       - name: Install Flatpak and Stremio
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q flatpak xvfb dbus-x11 xauth
+          apt=(sudo apt-get -q -o Acquire::Retries=2 -o Acquire::http::Timeout=30)
+          "${apt[@]}" update
+          "${apt[@]}" install -y flatpak xvfb dbus-x11 xauth
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub "$APP_ID"
           flatpak info --user "$APP_ID" | head -20
@@ -128,8 +134,9 @@ jobs:
 
       - name: Install Flatpak and Stremio
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q flatpak xvfb dbus-x11 xauth
+          apt=(sudo apt-get -q -o Acquire::Retries=2 -o Acquire::http::Timeout=30)
+          "${apt[@]}" update
+          "${apt[@]}" install -y flatpak xvfb dbus-x11 xauth
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub "$APP_ID"
 
