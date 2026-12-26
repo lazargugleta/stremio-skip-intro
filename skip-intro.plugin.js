@@ -441,8 +441,10 @@
         }
       } catch (_) { /* ignore */ }
     }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: ctrl.signal });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const text = await res.text();
       if (cache) {
@@ -454,6 +456,8 @@
     } catch (e) {
       if (stale) return stale;
       throw e;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -596,9 +600,11 @@
     index: null,
     load() {
       if (!this.promise) {
-        this.promise = getCachedText(ANIME_LIST_URL, ANIME_LIST_TTL_MS)
-          .then((text) => {
-            this.index = buildAnimeIndex(JSON.parse(text));
+        const read = async (url) => buildAnimeIndex(JSON.parse(await getCachedText(url, ANIME_LIST_TTL_MS)));
+        this.promise = read(ANIME_LIST_URL)
+          .catch(() => read(ANIME_LIST_URL.replace('full.json', 'mini.json')))
+          .then((index) => {
+            this.index = index;
             log('anime map ready:', this.index.size, 'entries');
             return this.index;
           })
