@@ -8,12 +8,12 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../skip-intro.plugin.js'), 'utf8');
 
 /** Loads the plugin with just enough of a browser around it. */
-function load(fetch, library = []) {
+function load(fetch, library = [], StremioEnhancedAPI) {
   const element = () => ({ style: {}, classList: { add() {}, remove() {}, toggle() {} }, append() {}, appendChild() {}, remove() {}, addEventListener() {}, setAttribute() {}, querySelector: () => null });
   const window = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
   const timers = [];
   vm.runInNewContext(source, {
-    window, fetch, AbortController, URLSearchParams, TextDecoder, TextEncoder, performance,
+    window, fetch, StremioEnhancedAPI, AbortController, URLSearchParams, TextDecoder, TextEncoder, performance,
     document: { addEventListener() {}, removeEventListener() {}, createElement: element, getElementById: () => null, querySelector: () => null, head: element(), body: element(), documentElement: element() },
     location: { hash: '' }, localStorage: { getItem: (key) => key === 'skipintro.library.v1' ? JSON.stringify(library) : null },
     console: { log() {}, warn() {}, error() {} }, CustomEvent: class {},
@@ -23,6 +23,22 @@ function load(fetch, library = []) {
 }
 const { parseMkvChapters, alignToChapters, mergeSegments } = load().plugin._internals;
 const plain = (x) => JSON.parse(JSON.stringify(x)); // objects from the vm have other prototypes
+
+test('Enhanced saves to the same settings store it reads and reports a refused save', async () => {
+  const api = { values: {}, getSetting(key) { return this.values[key]; },
+    saveSetting(key, val) { this.values[key] = val; return true; } };
+  const { saveSetting } = load(null, [], api).plugin._internals;
+  await saveSetting('si_intro', 'off');
+  const reboot = load(null, [], api).plugin;
+  await new Promise(setImmediate);
+  assert.equal(reboot.settings.si_intro, 'off');
+  api.saveSetting = () => false;
+  await assert.rejects(saveSetting('si_intro', 'button'), /not saved/);
+  api.setSetting = (key, val) => { api.values[key] = val; };
+  delete api.saveSetting;
+  await saveSetting('si_intro', 'auto');
+  assert.equal(api.values.si_intro, 'auto');
+});
 
 test('a direct stream has a stable edit key without revealing its URL', async () => {
   const { plugin, window } = load();

@@ -109,6 +109,16 @@
     settings[key] = value === undefined || value === null ? DEFAULTS[key] : value;
   }
 
+  async function saveSetting(key, value) {
+    const api = seApi();
+    if (typeof api?.getSetting !== 'function') {
+      localStorage.setItem('skipintro.' + key, JSON.stringify(value));
+      return;
+    }
+    const save = api.saveSetting || api.setSetting;
+    if (!save || await save.call(api, key, value) === false) throw new Error('Setting was not saved.');
+  }
+
   async function initSettings() {
     const api = seApi();
     if (api && typeof api.registerSettings === 'function' && !window.__skipIntroSettingsRegistered) {
@@ -1292,9 +1302,7 @@
         setSetting(s.key, value);
         onSettingsChanged();
         try {
-          const api = seApi();
-          if (api && typeof api.setSetting === 'function') await api.setSetting(s.key, value);
-          else localStorage.setItem('skipintro.' + s.key, JSON.stringify(value));
+          await saveSetting(s.key, value);
         } catch (_) { status.textContent = 'This setting only applies until you reload.'; }
       };
       label.append(input);
@@ -1769,7 +1777,7 @@
       segments: controller.segments,
     }),
     // Exposed for debugging and tests.
-    _internals: { MpvBridge, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, adjustTimes, editedSegments, applyEdits, validRows, parseLibrary, libraryTimes, captionHints, withHints, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
+    _internals: { MpvBridge, saveSetting, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, adjustTimes, editedSegments, applyEdits, validRows, parseLibrary, libraryTimes, captionHints, withHints, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
   };
 
   initSettings()
