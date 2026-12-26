@@ -64,6 +64,7 @@
           <img src="cabin.webp" width="1672" height="941" class="art story" alt="" decoding="async">
           <div class="episode"><span>Night Train</span><small>S1 E3</small></div>
           <div class="actions">
+            <button class="skip" id="undo" type="button" hidden>Undo skip</button>
             <button class="skip" id="skip" type="button">Skip Intro</button>
             <button class="skip" id="next" type="button" hidden>Next Episode</button>
           </div>
@@ -152,10 +153,11 @@
               <h3>Android <small>Phones only</small></h3>
               <ol>
                 <li>Install <a href="https://morphe.software/">Morphe Manager</a>. Download the <a href="https://www.stremio.com/downloads">Stremio Android Mobile APK</a> for your phone. The patch supports 2.3.2 and 2.6.1.</li>
-                <li>Add this source in Morphe. Select <strong>Stremio → Skip Intro</strong>, choose the APK and tap <strong>Patch</strong>.</li>
+                <li>Add this source in Morphe. Select <strong>Stremio → Skip Intro</strong>. Choose your <a href="#devices">audio and skip options</a>, select the original APK and tap <strong>Patch</strong>.</li>
                 <li>Install the patched copy and sign in. Play a video with Stremio’s built-in player.</li>
               </ol>
               <p class="note"><strong>Before replacing Stremio</strong>, save your local settings and check your sign-in details. Android may require you to uninstall the original app, which clears its local data.</p>
+              <p class="note"><strong>Already patched?</strong> Refresh the source in Morphe. Patch the original APK again with the same signing key to get version 0.3.0.</p>
             </div>
             <div class="phone">
               <img src="morphe.svg" alt="Scan with your Android phone to add the Morphe source." width="171" height="171">
@@ -181,7 +183,7 @@
             </div>
           </section>
         </div>
-        <p class="versions" id="where">Desktop 0.5.0 <span>·</span> <a href="https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.2.1">Android patches 0.2.1</a> <span>·</span> <a href="#remove">Uninstall</a></p>
+        <p class="versions" id="where">Desktop 0.6.0 <span>·</span> <a href="https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.3.0">Android patches 0.3.0</a> <span>·</span> <a href="#remove">Uninstall</a></p>
       </div>
     </section>
     <section class="wrap narrow how" aria-labelledby="timings">
@@ -196,13 +198,13 @@
         <div>
           <svg class="icon" aria-hidden="true"><use href="#ic-wave"/></svg>
           <h3>Compare episodes</h3>
-          <p>Missing times? On desktop, the player can compare audio across episodes of the same season and look for credits on screen. You decide whether to skip a match.</p>
+          <p>Play two episodes from one season on the same phone or computer. The player can find repeated audio and check for a quiet pause. You decide whether to skip a match.</p>
           <a class="link" href="https://github.com/lazargugleta/stremio-skip-intro#automatic-playback-scans">About local scans <svg class="icon" aria-hidden="true"><use href="#ic-arrow"/></svg></a>
         </div>
         <div>
           <svg class="icon" aria-hidden="true"><use href="#ic-settings"/></svg>
           <h3>Set your own times</h3>
-          <p>Open <strong>Skip settings</strong> on desktop to edit a time, set a countdown or turn on automatic skipping. The player can land in a quiet pause to keep the first line intact.</p>
+          <p>Open <strong>Skip settings</strong> on desktop to edit a time or set a countdown. Skipped too far? Select <strong>Undo skip</strong> within five seconds to go back.</p>
           <a class="link" href="https://github.com/lazargugleta/stremio-skip-intro#skip-settings-and-jellyfin-times">Player controls <svg class="icon" aria-hidden="true"><use href="#ic-arrow"/></svg></a>
         </div>
       </div>
@@ -221,17 +223,20 @@
         </details>
         <details id="missing">
           <summary>Why is there no skip button?</summary>
-          <p>Check that you use the built-in player. A button appears only during a known segment. The first episode with no times gives the desktop scanner a reference. Watch another episode in the same season to compare it. New themes, different cuts and some video formats can prevent a match.</p>
+          <p>Use the built-in player. A button appears only during a known segment. If there are no times, the first episode can give the scanner a reference. Play another episode from that season on the same device. A new theme, a different cut or an unsupported audio track can prevent a match.</p>
           <p>On desktop, open <strong>Skip settings → Edit skip times</strong> to add a range. Use <strong>Now</strong> at each end and select <strong>Add</strong>. Your edits stay on this device.</p>
         </details>
         <details id="data">
           <summary>What data does scanning use?</summary>
           <p>Desktop scans use the Stremio streaming service on your computer. It may fetch extra audio and video data, which can slow torrents or use a metered connection. Turn off <strong>Scan playback on this device</strong> to stop these checks.</p>
-          <p>The local cache holds audio fingerprints for up to 16 episodes for 30 days. Clear it in <strong>Skip settings → Local scans</strong>. Online timing services use media IDs. You can turn those services off separately on desktop.</p>
+          <p>The desktop cache holds audio fingerprints for up to 16 episodes for 30 days. Clear it in <strong>Skip settings → Local scans</strong>. Online timing services use media IDs. You can turn those services off separately on desktop.</p>
+          <p>On Android, an audio scan reads up to 48 MiB from the playing file on an unmetered connection. The phone keeps up to 32 short fingerprints in the app cache. It discards entries older than 30 days on the next comparison. Audio stays on your device. Chapter and online lookups still work on metered connections.</p>
         </details>
         <details id="devices">
           <summary>What works on mobile and TV?</summary>
-          <p>The <a href="#android">Morphe patch for Android phones</a> uses named chapters and online times. Audio comparison, pause checks and the timing editor need the desktop plugin. This release has no support for iPhone, iPad, Android TV or external players.</p>
+          <p>The <a href="#android">Morphe phone patch</a> checks named chapters and online times. <strong>Compare episode audio</strong> and <strong>Land on a quiet pause</strong> are on by default. They use the first audio track in compatible MP4 and MKV streams with byte ranges. You can turn either option off before patching.</p>
+          <p>On Stremio 2.3.2, choose <strong>Button</strong>, <strong>Auto</strong> or <strong>Off</strong> separately for intros, recaps, credits and previews. Audio matches require a tap. <strong>Undo skip</strong> returns to the point you skipped from for up to five seconds in the current video.</p>
+          <p>Stremio 2.6.1 uses its own controls. Repeated audio can identify openings only. The timing editor and visual credit checks are desktop features. External players, iPhone, iPad and Android TV are unsupported.</p>
         </details>
         <details id="extras">
           <summary>What else does the Windows installer add?</summary>

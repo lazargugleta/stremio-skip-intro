@@ -1,10 +1,10 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "patches": [
     {
       "name": "Skip Intro",
-      "description": "Skip intros, recaps and credits using named MKV chapters, AniSkip and TheIntroDB in Stremio's built-in phone player.",
+      "description": "Skip openings, recaps and credits using chapters, online times and optional local audio scans on unmetered connections.",
       "default": true,
       "category": null,
       "compatiblePackages": [
@@ -41,7 +41,78 @@
           ]
         }
       ],
-      "options": []
+      "options": [
+        {
+          "key": "compareAudio",
+          "title": "Compare episode audio",
+          "description": "Find repeated openings and endings on the phone. Audio scans read up to 48 MiB per scan on unmetered networks.",
+          "required": false,
+          "type": "kotlin.Boolean",
+          "default": true,
+          "values": null
+        },
+        {
+          "key": "quietEnd",
+          "title": "Land on a quiet pause",
+          "description": "Check nearby audio on unmetered networks. Land up to two seconds earlier to preserve speech.",
+          "required": false,
+          "type": "kotlin.Boolean",
+          "default": true,
+          "values": null
+        },
+        {
+          "key": "actionIntro",
+          "title": "Intro action (2.3.2)",
+          "description": "Show a button, skip once during playback, or hide this segment. Audio matches always need a tap.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "Button",
+          "values": {
+            "Button": "Button",
+            "Auto": "Auto",
+            "Off": "Off"
+          }
+        },
+        {
+          "key": "actionRecap",
+          "title": "Recap action (2.3.2)",
+          "description": "Show a button, skip once during playback, or hide this segment. Audio matches always need a tap.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "Button",
+          "values": {
+            "Button": "Button",
+            "Auto": "Auto",
+            "Off": "Off"
+          }
+        },
+        {
+          "key": "actionCredits",
+          "title": "Credits action (2.3.2)",
+          "description": "Show a button, skip once during playback, or hide this segment. Audio matches always need a tap.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "Button",
+          "values": {
+            "Button": "Button",
+            "Auto": "Auto",
+            "Off": "Off"
+          }
+        },
+        {
+          "key": "actionPreview",
+          "title": "Preview action (2.3.2)",
+          "description": "Show a button, skip once during playback, or hide this segment. Audio matches always need a tap.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "Button",
+          "values": {
+            "Button": "Button",
+            "Auto": "Auto",
+            "Off": "Off"
+          }
+        }
+      ]
     }
   ]
 }

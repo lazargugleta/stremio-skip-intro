@@ -116,10 +116,12 @@ const player = byId('player');
 const timeline = byId('timeline');
 const play = byId('play');
 const skip = byId('skip');
+const undo = byId('undo');
 const next = byId('next');
 const hint = byId('hint');
 const duration = Number(timeline.max);
 let interval, episode = 3;
+let beforeSkip, undoTimer;
 
 function clock(t) {
   const two = n => String(n).padStart(2, '0');
@@ -138,7 +140,14 @@ function pause() {
   buttonLabel(play, 'Play demo', 'play');
 }
 
+function clearUndo() {
+  clearTimeout(undoTimer);
+  if (document.activeElement === undo) (skip.hidden ? byId('replay') : skip).focus({ preventScroll: true });
+  undo.hidden = true;
+}
+
 function seek(t, message) {
+  if (message) clearUndo();
   const end = t < 12 ? 12 : t < 105 ? 105 : t >= 1320 ? duration : 0;
   const start = t < 12 ? 0 : t < 105 ? 12 : 1320;
   if (t >= duration) pause();
@@ -161,9 +170,18 @@ function seek(t, message) {
 skip.addEventListener('click', event => {
   const t = timeline.valueAsNumber;
   if (t < 12) seek(12, 'Recap skipped. The intro starts at 00:12.');
-  else if (t < 105) seek(105, 'Intro skipped to 01:45. Use replay to try again.');
+  else if (t < 105) seek(105, 'Intro skipped to 01:45. Undo is available for five seconds.');
   else seek(duration, 'Credits skipped. Play the next episode.');
-  if (skip.hidden && !event.detail) (next.hidden ? byId('replay') : next).focus();
+  if (t < 105) {
+    beforeSkip = t;
+    undo.hidden = false;
+    undoTimer = setTimeout(clearUndo, 5000);
+    if (!event.detail) undo.focus();
+  } else if (!event.detail) next.focus();
+});
+undo.addEventListener('click', event => {
+  seek(beforeSkip, 'Back to ' + clock(beforeSkip) + '.');
+  if (!event.detail) skip.focus();
 });
 next.addEventListener('click', event => {
   player.querySelector('.episode small').textContent = 'S1 E' + (++episode);
