@@ -239,3 +239,29 @@ test('imports preserve separate ads and manual suppression still has priority', 
   assert.equal(automatic.length, 2);
   assert.equal(applyEdits(automatic, { commercial: [] }, 200).length, 0);
 });
+
+test('caption hints need explicit cues and a confirmed recap end', () => {
+  const { plugin } = load();
+  const { captionHints, withHints } = plugin._internals;
+  const hints = captionHints('00:00:02,000 --> 00:00:05,000\n<i>Previously on Example</i>\n\n09:30.000 --> 09:31.000\nNext time on Example', 600);
+  assert.deepEqual(plain(hints), { recap: 2, preview: 570 });
+  assert.equal(withHints([], hints, 600).length, 0);
+  plugin.settings.si_captions = true;
+  assert.deepEqual(plain(withHints([], hints, 600).map((s) => s.type)), ['preview']);
+  const intro = { type: 'intro', start: 61, end: 151 };
+  const segs = withHints([intro], hints, 600);
+  assert.deepEqual(plain(segs.map((s) => [s.type, s.start, s.end])), [['recap', 2, 61], ['intro', 61, 151], ['preview', 570, 600]]);
+  assert.deepEqual(plain(captionHints('00:09:30,000 --> 00:09:35,000\nSee you next time on Friday.', 600)), {});
+  assert.equal(captionHints('Dialogue: 0,0:00:03.00,0:00:05.00,Default,,0,0,0,,Previously on Example', 600).recap, 3);
+});
+test('estimated anime previews are opt-in and never replace a known preview', () => {
+  const { plugin } = load();
+  const { withHints } = plugin._internals;
+  const credits = [{ type: 'outro', start: 480, end: 570 }];
+  assert.equal(withHints(credits, null, 600, {}).length, 1);
+  plugin.settings.si_anime_tail = true;
+  assert.equal(withHints(credits, null, 600, null).length, 1);
+  assert.equal(withHints(credits, null, 650, {}).length, 1);
+  assert.equal(withHints(credits, null, 600, {})[1].start, 570);
+  assert.equal(withHints([...credits, { type: 'preview', start: 580, end: 600 }], null, 600, {})[1].start, 580);
+});

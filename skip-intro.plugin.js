@@ -75,6 +75,8 @@
     { key: 'si_preview', type: 'select', label: 'Next-episode previews', description: 'Shows a "Skip Preview" button for post-credit previews.', defaultValue: 'button', options: MODE_OPTIONS },
     { key: 'si_commercial', type: 'select', label: 'Commercials and sponsors', defaultValue: 'button', options: MODE_OPTIONS },
     { key: 'si_chapters', type: 'toggle', label: 'Read chapters from the video', defaultValue: true },
+    { key: 'si_captions', type: 'toggle', label: 'Find recaps and previews in subtitle files', defaultValue: false },
+    { key: 'si_anime_tail', type: 'toggle', label: 'Treat short anime tails as previews', defaultValue: false },
     {
       key: 'si_countdown', type: 'select', label: 'Auto-skip countdown', description: 'How long the button fills before an automatic skip.', defaultValue: '5',
       options: [{ value: '0', label: 'Instant' }, { value: '3', label: '3 seconds' }, { value: '5', label: '5 seconds' }, { value: '10', label: '10 seconds' }],
@@ -882,10 +884,65 @@
     const atoms = [];
     const chaptersPromise = asBool(settings.si_chapters) ? fetchChapters(info.streamUrl, atoms) : Promise.resolve([]);
     const [ani, tidb, tidbAnime, chapters] = await Promise.all([aniPromise, tidbPromise, tidbAnimePromise, chaptersPromise]);
-    const automatic = mergeSegments([chapterSegments(atoms, chapters, duration), libraryTimes(info.videoId, duration), ani,
+    const detected = mergeSegments([chapterSegments(atoms, chapters, duration), libraryTimes(info.videoId, duration), ani,
       alignToChapters(tidb, chapters, duration), alignToChapters(tidbAnime, chapters, duration)], duration);
+    const automatic = withHints(detected, info.captionHints, duration, anime);
     const segments = applyEdits(automatic, readEdits(info, duration), duration);
-    return { segments, automatic, ids: q, anime, chapters, failed: !!(tidb.failed || tidbAnime.failed) };
+    return { segments, automatic, detected, ids: q, anime, chapters, failed: !!(tidb.failed || tidbAnime.failed) };
+  }
+
+  // Keep only marker positions. The subtitle text never leaves this function.
+  function captionHints(text, duration) {
+    const hints = {};
+    const lines = text.replace(/\r/g, '').split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const cue = lines[i].match(/^\s*((?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3})\s*-->/);
+      const ass = !cue && lines[i].match(/^Dialogue:\s*[^,]*,(\d+:\d{2}:\d{2}\.\d+),(?:[^,]*,){7}(.*)$/i);
+      if (!cue && !ass) continue;
+      const t = (cue || ass)[1].replace(',', '.').split(':').reduce((n, p) => n * 60 + Number(p), 0);
+      const line = (cue ? lines[i + 1] || '' : ass[2]).replace(/<[^>]*>|\{[^}]*\}/g, '').trim().replace(/^[-[(♪\s]+/, '');
+      if (t <= 90 && /^(?:previously on\b|last time on\b|bisher bei\b|précédemment dans\b|anteriormente en\b|前回のあらすじ)/i.test(line)) hints.recap ??= t;
+      if (t < duration / 2 && /^(?:opening (?:credits|theme)|intro music|theme song|オープニング)(?:\W|$)/i.test(line)) hints.opening ??= t;
+      if (duration - t <= 120 && /^(?:next (?:time on|episode preview)\b|in der nächsten folge\b|dans le prochain épisode\b|en el próximo episodio\b|次回予告)/i.test(line)) hints.preview ??= t;
+    }
+    return hints;
+  }
+
+  function withHints(detected, hints, duration, anime) {
+    const extra = [];
+    const credits = detected.filter((s) => s.type === 'outro').at(-1);
+    if (asBool(settings.si_captions) && hints) {
+      const end = detected.find((s) => s.type === 'intro')?.start ?? hints.opening;
+      if (end - hints.recap >= 15 && end - hints.recap <= 120) {
+        extra.push({ type: 'recap', start: hints.recap, end, source: 'Subtitles' });
+      }
+      if (duration - hints.preview >= 5 && (!credits || hints.preview >= credits.end)) {
+        extra.push({ type: 'preview', start: hints.preview, end: duration, source: 'Subtitles' });
+      }
+    }
+    const tail = credits && duration - credits.end;
+    if (anime && asBool(settings.si_anime_tail) && tail >= 10 && tail <= 60 && !extra.some((s) => s.type === 'preview')) {
+      extra.push({ type: 'preview', start: credits.end, end: duration, source: 'Estimated preview' });
+    }
+    return extra.length ? mergeSegments([detected, extra], duration) : detected;
+  }
+
+  async function onSubtitle(e) {
+    const { info, video } = controller;
+    const file = e.dataTransfer?.files?.[0];
+    if (!asBool(settings.si_captions) || !info || !video || !file || file.size > 20 * 1024 * 1024 ||
+        !/\.(?:srt|vtt|ass|ssa)$/i.test(file.name)) return;
+    const request = info.captionRequest = (info.captionRequest || 0) + 1;
+    try {
+      const hints = captionHints(await file.text(), video.duration);
+      if (info !== controller.info || video !== controller.video || request !== info.captionRequest) return;
+      info.captionHints = hints;
+      const result = controller.lastResult;
+      if (!result?.detected) return;
+      result.automatic = withHints(result.detected, hints, video.duration, result.anime);
+      controller.segments = applyEdits(result.automatic, readEdits(info, video.duration), video.duration);
+      ui.hide();
+    } catch (_) { /* An unreadable subtitle must not interrupt playback. */ }
   }
 
   const LIBRARY_KEY = 'skipintro.library.v1';
@@ -1596,6 +1653,7 @@
     ui.primary.click();
   };
   document.addEventListener('keydown', onKeyDown, true);
+  document.addEventListener('drop', onSubtitle, true);
 
   const timers = [];
 
@@ -1604,6 +1662,7 @@
     for (const id of timers) clearInterval(id);
     timers.length = 0;
     document.removeEventListener('keydown', onKeyDown, true);
+    document.removeEventListener('drop', onSubtitle, true);
     controller.reset();
     controller.attach(null);
     MpvBridge.uninstall();
@@ -1638,7 +1697,7 @@
       segments: controller.segments,
     }),
     // Exposed for debugging and tests.
-    _internals: { MpvBridge, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, adjustTimes, applyEdits, validRows, parseLibrary, libraryTimes, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
+    _internals: { MpvBridge, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, adjustTimes, applyEdits, validRows, parseLibrary, libraryTimes, captionHints, withHints, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
   };
 
   initSettings()
