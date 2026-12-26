@@ -506,6 +506,23 @@ test('scan learns shifted openings across different episodes and ignores replays
   assert.equal(await rememberAudio(await group(2, 2), 2, 'intro', two), null);
   const match = await rememberAudio(a, 2, 'intro', two);
   assert.ok(Math.abs(match.start - 12) <= .3 && Math.abs(match.end - 36) <= .3, JSON.stringify(match));
+  assert.equal(match.confirmed, false);
+  assert.equal((await rememberAudio(a, 2, 'intro', two)).confirmed, false); // A replay is not more evidence.
+
+  const third = noise(42, 8); // One of the two matches ends 0.6 s late.
+  third.set(theme, 9 * 8000);
+  const sure = await rememberAudio(a, 3, 'intro', audioPrint(third));
+  assert.equal(sure.confirmed, true);
+  assert.ok(Math.abs(sure.start - 9) <= .3 && Math.abs(sure.end - 33) <= .3, JSON.stringify(sure));
+
+  // Episode 5 shares the whole opening with episode 4, but only part of it with episode 3.
+  const long = noise(34, 61), four = noise(42, 10), five = noise(42, 9);
+  long.set(theme);
+  four.set(long, 2 * 8000);
+  five.set(long, 5 * 8000);
+  await rememberAudio(a, 4, 'intro', audioPrint(four));
+  const unsure = await rememberAudio(a, 5, 'intro', audioPrint(five));
+  assert.equal(unsure.confirmed, false);
 });
 
 test('silence, steady noise, unrelated episodes and brief repeats are not openings', async () => {
@@ -662,6 +679,25 @@ test('local estimates never override manual or chapter times, auto-seek, join a 
   assert.equal(spec.buttons[0].label, 'Skip Credits');
   assert.equal(credits.skipTo, 180);
   assert.equal(plugin._internals.applyEdits(c.segments, { outro: [] }, 200).some(s => s.type === 'outro'), false);
+});
+
+test('only a confirmed audio match can skip automatically, and it never replaces a known time', async () => {
+  for (const [match, auto] of [[{ source: 'Repeated audio', confirmed: true }, true],
+    [{ source: 'Repeated audio', confirmed: false }, false], [{ source: 'Credit frames' }, false]]) {
+    const { plugin } = load();
+    const c = plugin.controller;
+    Object.assign(plugin.settings, { si_intro: 'auto', si_countdown: '3' });
+    c.info = info;
+    c.video = { duration: 200 };
+    c.lastResult = { detected: [], ids: {} };
+    c.scanned = [{ type: 'intro', start: 12, end: 40, ...match, inferred: !match.confirmed }];
+    c.includeScans(info, 200);
+    assert.equal(c.buildSpec(c.segments[0], 'intro@12').auto, auto);
+    c.lastResult = { detected: [{ type: 'intro', start: 8, end: 30, source: 'Chapter' }], ids: {} };
+    c.includeScans(info, 200);
+    assert.equal(c.segments.length, 1);
+    assert.equal(c.segments[0].source, 'Chapter');
+  }
 });
 
 test('disabled and manual-only playback do not request a scan, and a reset cancels outstanding work', async () => {

@@ -9,7 +9,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /** Small, disposable app-cache records. No URLs, titles, raw samples or plain catalog IDs. */
 final class AudioHistory {
@@ -57,7 +59,8 @@ final class AudioHistory {
         Arrays.sort(entries, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
         long now = System.currentTimeMillis();
         int kept = 0, compared = 0;
-        AudioMatch best = null;
+        AudioMatch best = null, confirmed = null;
+        List<AudioMatch> matches = new ArrayList<>();
         for (File f : entries) {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
             if (f.equals(dest)) continue;
@@ -74,7 +77,12 @@ final class AudioHistory {
                 in.readFully(previous);
                 compared++;
                 AudioMatch match = AudioMatch.compare(current, previous);
-                if (match != null && (best == null || match.score > best.score)) best = match;
+                if (match == null) continue;
+                for (AudioMatch other : matches) {
+                    if (confirmed == null) confirmed = match.confirm(other);
+                }
+                matches.add(match);
+                if (best == null || match.score > best.score) best = match;
             } catch (IOException ignored) {
                 // Android may evict cache files at any time.
             }
@@ -84,6 +92,6 @@ final class AudioHistory {
             out.writeInt(current.length);
             out.write(current);
         }
-        return best;
+        return confirmed != null ? confirmed : best;
     }
 }

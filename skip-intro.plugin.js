@@ -1,7 +1,7 @@
 /**
  * @name Skip Intro
  * @description Skip intros, recaps, credits, previews and sponsor breaks. Scan playback locally or use chapters, Jellyfin, AniSkip and TheIntroDB.
- * @version 0.6.0
+ * @version 0.6.1
  * @author stremio-skip-intro
  * @updateUrl https://raw.githubusercontent.com/lazargugleta/stremio-skip-intro/main/skip-intro.plugin.js
  */
@@ -18,7 +18,7 @@
   // Constants
   // ---------------------------------------------------------------------------
 
-  const VERSION = '0.6.0';
+  const VERSION = '0.6.1';
   const ANISKIP_API = 'https://api.aniskip.com/v2';
   const TIDB_API = 'https://api.theintrodb.org/v4';
   const ANIME_LIST_URL = 'https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json';
@@ -1032,9 +1032,14 @@
       const prior = Uint8Array.from(atob(other[type]), (c) => c.charCodeAt(0));
       const match = await repeatedAudio(print, prior, signal);
       if (signal?.aborted) return null;
-      if (match && (!best || match.score > best.score)) best = match;
+      if (!match) continue;
+      // Two earlier episodes with the same range allow an automatic skip. Keep only what both share.
+      if (best && Math.abs(match.start - best.start) <= 1 && Math.abs(match.end - best.end) <= 1) {
+        return { start: Math.max(match.start, best.start), end: Math.min(match.end, best.end), confirmed: true };
+      }
+      if (!best || match.score > best.score) best = match;
     }
-    return best;
+    return best && { ...best, confirmed: false };
   }
 
   // Stremio's local HLS v2 service and fragment timing follow audio.plugin.js.
@@ -1240,7 +1245,7 @@
       // If the opening continues beyond our window, we don't know its end.
       if (!match || signal.aborted || (type === 'intro' && match.end >= print.length / 30 - .3)) return;
       matched = true;
-      const cue = { type, start: from + match.start, end: from + match.end - .2, source: 'Repeated audio' };
+      const cue = { type, start: from + match.start, end: from + match.end - .2, source: 'Repeated audio', confirmed: match.confirmed };
       if (quiet) refine(cue);
       found(cue);
     });
@@ -2137,7 +2142,7 @@
         status = await scanPlayback(info, duration, lastResult, job.signal, frames, (s) => {
           if (job.signal.aborted || this.scan !== job || this.info !== info || this.video !== video
               || Math.abs(video.duration - duration) > 2 || readEdits(info, duration).manualOnly) return;
-          this.scanned.push({ ...s, inferred: true });
+          this.scanned.push({ ...s, inferred: !s.confirmed });
           this.includeScans(info, duration);
           refreshEditor();
         }, (s, target) => {

@@ -201,7 +201,11 @@ public final class PhoneChecks {
             assert history(cache, "tt9999999:1:2").remember(true, second) == null;
             AudioHistory b = history(cache, "tt1234567:1:2");
             assert b.remember(false, second) == null; // Keep opening and ending separate.
-            assert b.remember(true, second).endMs == 19000;
+            AudioMatch single = b.remember(true, second);
+            assert single.endMs == 19000 && !single.confirmed;
+            assert !b.remember(true, second).confirmed; // A replay does not confirm it.
+            AudioMatch pair = history(cache, "tt1234567:1:3").remember(true, first);
+            assert pair.confirmed && pair.startMs == 0 && pair.endMs == 16000;
             try (var records = Files.list(folder)) {
                 for (Path record : records.toList()) {
                     assert !record.toString().contains("tt1234567");
