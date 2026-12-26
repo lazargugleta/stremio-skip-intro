@@ -2,3 +2,6 @@
 *.log
 launcher/update-url.txt
 launcher/disabled.txt
+__pycache__/
+jellyfin-times.json
+skip-times.json

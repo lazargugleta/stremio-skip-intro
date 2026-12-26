@@ -14,6 +14,24 @@ A regular Stremio addon can't do this, because addons have no access to the play
 - **The Stremio app for Android phones**, through a [Morphe](https://morphe.software) patch (in `android/`). The phone app is native, so it gets its own Java version of the same lookup.
 - **[Stremio Enhanced](https://github.com/REVENGE977/stremio-enhanced)**, which has a built-in plugin system. Note that its Chromium player can't play some files, such as HEVC 10-bit MKV.
 
+## Skip settings and Jellyfin times
+
+On desktop, select the double arrow in the player bar to open **Skip settings**. Choose a mode for each type, including sponsor breaks. Change the first episode rule, countdown, button timeout, offsets or preview behavior. Named Matroska chapters can work without a timestamp service.
+
+**Edit skip times** shows seconds for this video. Select a type and enter both times, or use **Now** at each boundary. Save or remove a row to override that type for this video ID and runtime. **Rescan** keeps your corrections. **Restore automatic** clears the override for the selected type.
+
+To reuse Intro Skipper results, run this command from a clone with Python 3.10 or later. Replace the URL with your Jellyfin HTTPS address, or use `http://127.0.0.1:8096` on the server. Enter the token at the hidden prompt. Keep it out of the browser and command line.
+
+```sh
+python tools/jellyfin_times.py https://jellyfin.example.org
+```
+
+Select **Edit skip times → Import timings** and choose `jellyfin-times.json`. The tool reads Jellyfin's library and published media segments. It exports only provider IDs, episode numbers, runtimes and skip times. The file can reveal what is in your library. Keep it private. Choose a new output file with `-o` on the next run.
+
+- For a single video, import its Jellyfin `/MediaSegments/{itemId}` JSON response while playing the same cut. This response has no runtime for the plugin to check.
+- A library import needs a matching IMDb or TMDB ID and runtime within one second. A different release of the same length can still have different cuts. Check the times before enabling automatic skipping.
+- Local corrections take priority, followed by named chapters, imports and online results. **Clear imports** keeps manual edits. **Export video** saves the current times. Each import is limited to 3 MB.
+
 ## Subtitles (Windows)
 
 A second, separate plugin, `subtitles.plugin.js`. It adds an **Add subtitles** button to the player bar, which works even when the stream has no subtitles:
