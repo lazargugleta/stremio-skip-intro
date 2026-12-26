@@ -166,12 +166,12 @@ public final class AudioScan implements Runnable {
             }
             times.introStartMs = start;
             times.introEndMs = end;
-            times.matchedIntro = true;
+            times.matchedIntro = !hit.confirmed;
         } else {
             if (times.previewStartMs >= 0 && end > times.previewStartMs) return false;
             times.outroStartMs = start;
             times.outroEndMs = end;
-            times.matchedCredits = true;
+            times.matchedCredits = !hit.confirmed;
         }
         return true;
     }

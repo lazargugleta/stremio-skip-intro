@@ -38,7 +38,7 @@ final class Lookup {
         long recapStartMs = -1, recapEndMs = -1, previewStartMs = -1, previewEndMs = -1;
         /** The intro range is a recap ("previously on"), with no opening after it. */
         boolean introIsRecap;
-        boolean matchedIntro, matchedCredits;
+        boolean matchedIntro, matchedCredits; // Matched to one episode only: needs a tap.
         /** A source failed, so look again after this time, which may find more; 0 when all answered. */
         long retryAfterMs;
         String source = "";

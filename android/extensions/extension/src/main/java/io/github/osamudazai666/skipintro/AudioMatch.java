@@ -5,11 +5,19 @@ import java.util.Arrays;
 /** The desktop fingerprint, three numbers per 100 ms. Raw PCM never leaves the decoder worker. */
 final class AudioMatch {
     final int startMs, endMs, score;
+    final boolean confirmed; // Two earlier episodes match the same range.
 
-    private AudioMatch(int startMs, int endMs, int score) {
+    private AudioMatch(int startMs, int endMs, int score, boolean confirmed) {
         this.startMs = startMs;
         this.endMs = endMs;
         this.score = score;
+        this.confirmed = confirmed;
+    }
+
+    /** The range that both matches share, or null if they disagree by more than a second. */
+    AudioMatch confirm(AudioMatch other) {
+        if (Math.abs(startMs - other.startMs) > 1000 || Math.abs(endMs - other.endMs) > 1000) return null;
+        return new AudioMatch(Math.max(startMs, other.startMs), Math.min(endMs, other.endMs), Math.max(score, other.score), true);
     }
 
     long target(Window window, boolean quiet) {
@@ -137,7 +145,7 @@ final class AudioMatch {
                     int length = i - first + 1;
                     if (length >= min && hits * 5 >= length * 4 && changes * 100 >= length * 7
                         && (best == null || score > best.score)) {
-                        best = new AudioMatch(first * 100, (last + 1) * 100, score);
+                        best = new AudioMatch(first * 100, (last + 1) * 100, score, false);
                     }
                 } else if ((score -= 24) <= 0 || i - last > 6) {
                     first = -1;
