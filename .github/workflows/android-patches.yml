@@ -31,6 +31,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           ./gradlew :patches:buildAndroid :patches:generatePatchesList --no-daemon --stacktrace
+          sdk=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+          javac -cp "$sdk" -d build/checks extensions/extension/src/main/java/io/github/osamudazai666/skipintro/*.java test/PhoneChecks.java
+          java -ea -cp "build/checks:$sdk" io.github.osamudazai666.skipintro.PhoneChecks
           version=$(sed -n 's/^version *= *//p' gradle.properties)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then

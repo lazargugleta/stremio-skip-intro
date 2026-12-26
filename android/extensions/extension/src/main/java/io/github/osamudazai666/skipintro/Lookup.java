@@ -34,7 +34,7 @@ final class Lookup {
 
     /** Times in milliseconds; -1 when absent. */
     static final class Times {
-        long introStartMs = -1, introEndMs = -1, outroStartMs = -1, durationMs;
+        long introStartMs = -1, introEndMs = -1, outroStartMs = -1, outroEndMs = -1, durationMs;
         /** The intro range is a recap ("previously on"), with no opening after it. */
         boolean introIsRecap;
         /** A source failed, so look again after this time, which may find more; 0 when all answered. */
@@ -43,6 +43,15 @@ final class Lookup {
 
         boolean isEmpty() {
             return introStartMs < 0 && outroStartMs < 0;
+        }
+
+        long targetAt(long position, long duration) {
+            if (position < 0 || duration <= 0 || Math.abs(durationMs - duration) > SAME_DURATION_MS) return -1;
+            if (introStartMs >= 0 && position >= introStartMs && position < introEndMs - 500
+                && introEndMs <= duration) return introEndMs;
+            if (outroStartMs >= 0 && position >= outroStartMs && position < outroEndMs - 500
+                && outroEndMs <= duration) return outroEndMs;
+            return -1;
         }
 
         @Override
@@ -128,27 +137,27 @@ final class Lookup {
         if ((info.durationMs <= 0 || info.streamUrl == null) && now - seen < WAIT_FOR_DURATION_MS) return;
 
         pending.put(key, now);
-        final PlayerInfo snapshot = info;
+        final long durationMs = info.durationMs;
         executor.execute(() -> {
             try {
-                Times t = resolve(snapshot);
+                Times t = resolve(info, durationMs);
                 // An incomplete answer must not replace times that were found before.
                 if (t.retryAfterMs == 0 || get(key) == null) results.put(key, t);
                 if (t.retryAfterMs > 0) retryAt.put(key, System.currentTimeMillis() + t.retryAfterMs);
                 else retryAt.remove(key);
-                Log.i(SkipIntro.TAG, snapshot.videoId + " -> " + (t.isEmpty() ? "no timestamps" : t.toString()));
+                Log.i(SkipIntro.TAG, info.videoId + " -> " + (t.isEmpty() ? "no timestamps" : t.toString()));
             } catch (Throwable e) {
                 retryAt.put(key, System.currentTimeMillis() + RETRY_AFTER_ERROR_MS);
-                Log.w(SkipIntro.TAG, "lookup failed for " + snapshot.videoId, e);
+                Log.w(SkipIntro.TAG, "lookup failed for " + info.videoId, e);
             } finally {
                 pending.remove(key);
             }
         });
     }
 
-    private static Times resolve(PlayerInfo info) throws Exception {
+    private static Times resolve(PlayerInfo info, long durationMs) throws Exception {
         VideoId q = VideoId.parse(info);
-        double duration = info.durationMs / 1000.0;
+        double duration = durationMs / 1000.0;
 
         Map<String, Object> tidbParams = null;
         if (q.imdb != null) {
@@ -195,7 +204,7 @@ final class Lookup {
         List<List<Segment>> lists = new ArrayList<>();
         lists.add(ani);
         lists.add(tidb);
-        Times t = toTimes(merge(lists, duration), info.durationMs);
+        Times t = toTimes(merge(lists, duration), durationMs);
         for (Exception e : errors) {
             t.retryAfterMs = Math.max(t.retryAfterMs, e instanceof RateLimited ? RATE_LIMIT_WAIT_MS : RETRY_AFTER_ERROR_MS);
         }
@@ -366,6 +375,7 @@ final class Lookup {
         }
         if (outro != null) {
             t.outroStartMs = Math.round(outro.start * 1000);
+            t.outroEndMs = Math.round(outro.end * 1000);
             if (source.length() > 0 && !source.toString().equals(outro.source)) source.append(" + ");
             if (!source.toString().equals(outro.source)) source.append(outro.source);
         }

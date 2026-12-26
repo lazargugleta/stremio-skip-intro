@@ -13,6 +13,7 @@ object Constants {
         apkFileType = ApkFileType.APK,
         appIconColor = 0x8A5AAB,
         targets = listOf(
+            AppTarget(version = "2.3.2"),
             // Developed and tested on the phone app 2.6.1.
             AppTarget(version = "2.6.1"),
             // Newer phone releases usually keep the same player code.

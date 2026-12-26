@@ -8,6 +8,23 @@ import app.morphe.patcher.opcode
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 
+// On 2.3.2 the player view is available directly. Only use this path with all three hooks.
+object PhoneStateFingerprint : Fingerprint(
+    definingClass = "Lcom/stremio/common/viewmodels/PlayerViewModel;",
+    name = "updatePlayerState", returnType = "V",
+    parameters = listOf("Lcom/stremio/core/models/Player;"),
+)
+
+object PhoneUnloadFingerprint : Fingerprint(
+    definingClass = "Lcom/stremio/common/viewmodels/PlayerViewModel;",
+    name = "unload", returnType = "V", parameters = emptyList(),
+)
+
+object PlayerViewFingerprint : Fingerprint(
+    definingClass = "Landroidx/media3/ui/PlayerView;",
+    name = "setPlayer", returnType = "V", parameters = listOf("Landroidx/media3/common/Player;"),
+)
+
 /**
  * The player view model method that receives every new player state from Stremio's core:
  *
