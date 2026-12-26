@@ -1004,7 +1004,8 @@
   function readEdits(info, duration) {
     try {
       const saved = JSON.parse(localStorage.getItem(editKey(info, duration)));
-      if (saved && Object.entries(saved).every(([type, rows]) => validRows(type, rows, duration))) return saved;
+      if (saved && Object.entries(saved).every(([type, rows]) =>
+        type === 'manualOnly' ? typeof rows === 'boolean' : validRows(type, rows, duration))) return saved;
     } catch (_) { /* Storage may be disabled. */ }
     return {};
   }
@@ -1015,9 +1016,9 @@
         r.end <= duration && r.end - r.start >= MIN_SEGMENT_S && (!i || rows[i - 1].end <= r.start));
   }
 
-  function applyEdits(automatic, edits, duration) {
+  function applyEdits(automatic, { manualOnly, ...edits }, duration) {
     const manual = Object.entries(edits).flatMap(([type, rows]) => rows.map(({ start, end }) => ({ type, start, end, source: 'Manual' })));
-    const keep = automatic.filter((s) => !Object.hasOwn(edits, s.type));
+    const keep = manualOnly ? [] : automatic.filter((s) => !Object.hasOwn(edits, s.type));
     return adjustTimes(mergeSegments([manual, keep], duration), duration);
   }
 
@@ -1096,10 +1097,13 @@
     let edits = readEdits(info, duration);
     const box = document.createElement('details');
     box.innerHTML = '<summary>Edit skip times</summary><p>Seconds from the start. Changes stay on this device for this cut.</p>' +
+      '<label>Only use my edits for this video<input type="checkbox"></label>' +
       '<div class="si-row"><select aria-label="Segment type"></select><button type="button">Restore automatic</button></div><div class="si-rows"></div>' +
       '<div class="si-row"><button type="button" class="si-rescan">Rescan</button><small></small></div>';
     status.after(box);
     const select = box.querySelector('select');
+    const manualOnly = box.querySelector('input[type=checkbox]');
+    manualOnly.checked = !!edits.manualOnly;
     for (const type of Object.keys(LABELS)) select.add(new Option(LABELS[type].replace('Skip ', ''), type));
     const rows = box.querySelector('.si-rows');
     let dirty = false;
@@ -1163,9 +1167,9 @@
     const render = () => {
       dirty = false;
       const type = select.value;
-      const list = (edits[type] ?? controller.lastResult?.automatic?.filter((s) => s.type === type) ?? []);
+      const list = edits[type] ?? (edits.manualOnly ? [] : controller.lastResult?.automatic?.filter((s) => s.type === type) ?? []);
       rows.replaceChildren();
-      report.textContent = controller.loading ? 'Searching…' : Object.hasOwn(edits, type) ? (list.length ? 'Manual' : 'Hidden') : 'Automatic';
+      report.textContent = edits.manualOnly ? 'Manual only' : controller.loading ? 'Searching…' : Object.hasOwn(edits, type) ? (list.length ? 'Manual' : 'Hidden') : 'Automatic';
       for (let i = 0; i <= list.length; i++) {
         const row = document.createElement('div');
         row.className = 'si-row';
@@ -1213,6 +1217,13 @@
       }
     };
     select.onchange = render;
+    manualOnly.onchange = () => {
+      const next = { ...edits };
+      if (manualOnly.checked) next.manualOnly = true;
+      else delete next.manualOnly;
+      save(next);
+      manualOnly.checked = !!edits.manualOnly;
+    };
     box.ontoggle = () => { if (box.open) render(); };
     box.querySelector('button').onclick = () => {
       const next = { ...edits };

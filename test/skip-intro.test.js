@@ -266,6 +266,8 @@ test('edits replace one type and survive rescans without applying automatic offs
   assert.deepEqual(plain(applyEdits(automatic, edits, 200).map((s) => s.skipTo)), [42, 130, 200]);
   assert.deepEqual(plain(applyEdits(automatic, { intro: [] }, 200).map((s) => s.skipTo)), [200]);
   assert.equal(applyEdits(automatic, {}, 200)[0].skipTo, 45);
+  assert.deepEqual(plain(applyEdits(automatic, { ...edits, manualOnly: true }, 200).map((s) => s.skipTo)), [42, 130]);
+  assert.equal(applyEdits(automatic, { manualOnly: true }, 200).length, 0);
 });
 test('edited ranges must be finite, ordered and within the video', () => {
   const { validRows } = load().plugin._internals;
