@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Skip Intro for Stremio · Community fork</title>
-<meta name="description" content="Netflix-style Skip Intro and Next Episode buttons for the Stremio app on Windows, macOS, Linux and Android. Made for anime, works for any series. On Windows it also adds subtitles to any stream and fixes their timing.">
+<meta name="description" content="Skip intros and jump to the next episode in Stremio. On desktop, edit skip times, read video chapters or import timings from Jellyfin.">
 <meta name="theme-color" content="#0E1A2B">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%230E1A2B'/%3E%3Cpath fill='%23FFE14A' d='M6 7l6 5-6 5zM12 7l6 5-6 5z'/%3E%3C/svg%3E">
 <style>
@@ -367,7 +367,7 @@
     <div class="lead">
       <div>
         <h1>Skip intros in Stremio.</h1>
-        <p>Netflix-style Skip Intro and Next Episode buttons for the Stremio app on Windows, macOS, Linux and Android. Made for anime, and it works for any series that has timestamps on AniSkip or TheIntroDB. On Windows, it also <a href="#subs">adds subtitles</a> to streams that come without them.</p>
+        <p>Get Skip Intro and Next Episode buttons on Windows, macOS, Linux and Android phones. On desktop, <a href="#timings">choose what to skip</a>, edit times or import them from Jellyfin. On Windows, you can also <a href="#subs">add subtitles</a> and <a href="#audio">switch audio languages</a>.</p>
       </div>
       <div class="get">
         <div class="os" role="radiogroup" aria-label="Your device">
@@ -425,6 +425,19 @@
       </div>
     </section>
 
+    <section aria-labelledby="timings">
+      <h2 id="timings">Choose what to skip</h2>
+      <p class="intro-copy">On desktop, select the double arrow in the player bar to open <b>Skip settings</b>.</p>
+      <div class="subs">
+        <ul class="feats">
+          <li><strong>Keep the scenes you want</strong><p>Show a button, skip automatically or turn skipping off for each type. Keep the first opening, watch previews or skip a sponsor break.</p></li>
+          <li><strong>Fix a wrong time</strong><p>Open <b>Edit skip times</b>. Play to each boundary, select <b>Now</b> and save. Your edits stay on this device for this version of the video.</p></li>
+          <li><strong>Use your library</strong><p>Read named chapters, <a href="https://github.com/lazargugleta/stremio-skip-intro#skip-settings-and-jellyfin-times">import Jellyfin times</a> or <a href="https://github.com/lazargugleta/stremio-skip-intro#detect-repeated-segments-in-local-files">scan local files</a> for repeated audio and credits.</p></li>
+        </ul>
+        <p class="fine">The optional library tools run on your computer. Import their JSON file under <b>Edit skip times</b>. Keep that file private and check the results before enabling automatic skips.</p>
+      </div>
+    </section>
+
     <section aria-labelledby="subs">
       <h2 id="subs">Subtitles, on Windows</h2>
       <p class="intro-copy">Many streams come without subtitles, and Stremio greys out its subtitles button. This adds an <b>Add subtitles</b> button to the player that always works.</p>
@@ -458,7 +471,7 @@
 
     <section aria-labelledby="install">
       <h2 id="install">Install</h2>
-      <p class="intro-copy">About a minute, start to finish.</p>
+      <p class="intro-copy">Already using the original desktop plugin? Run this installer to switch updates to the community fork. Both versions use the same install folder.</p>
       <div class="stack steps-slot">
       <ol class="steps" data-for="win">
         <li><strong>Copy the command</strong><p>Use the yellow button above, or download install.bat instead.</p></li>
@@ -485,23 +498,23 @@
 
     <section aria-labelledby="where">
       <h2 id="where">Where it works</h2>
-      <p class="intro-copy">Tested on real machines with real episodes. Last checked November 2026.</p>
+      <p class="intro-copy">The desktop plugin includes the timing editor. The Android phone patch has its own skip buttons and timing lookup.</p>
       <div class="support">
         <div class="plat ok">
           <strong>Windows</strong><span class="state">Works</span>
-          <p>Stremio for Windows (v5). Tested on Windows 10 with Stremio's own player.</p>
+          <p>Stremio for Windows (v5). The installer includes the subtitle and audio plugins.</p>
         </div>
         <div class="plat ok">
           <strong>macOS</strong><span class="state">Works</span>
-          <p>The official Stremio for Mac (5.1). Tested on macOS 27, Apple Silicon. Intel Macs get the same build, but it hasn't been tested on one yet.</p>
+          <p>The official Stremio for Mac (5.1). Start it with the Stremio Skip Intro app. Intel Macs have not been tested.</p>
         </div>
         <div class="plat ok">
           <strong>Linux</strong><span class="state">Works</span>
-          <p>The official Stremio Flatpak (1.3), on any distro with Flatpak. Tested on Ubuntu 26.04 (in WSL). The ARM build is included but not yet tested.</p>
+          <p>The official Stremio Flatpak. We checked installation, loading and removal on Ubuntu in WSL. The ARM build has not been tested on hardware.</p>
         </div>
         <div class="plat ok">
           <strong>Android phones</strong><span class="state">Works</span>
-          <p>Stremio for Android 2.6.1, patched with Morphe Manager. Tested on Android 16. Newer Stremio versions are marked experimental until checked.</p>
+          <p>Stremio for Android 2.6.1, patched with Morphe Manager. Newer Stremio versions are experimental.</p>
         </div>
         <div class="plat no">
           <strong>Android TV, iOS</strong><span class="state">Not yet</span>
@@ -548,7 +561,7 @@
         </details>
         <details>
           <summary>No button showed up for my episode<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M6 9l6 6 6-6"/></svg></summary>
-          <div><p>That episode doesn't have timestamps on AniSkip or TheIntroDB yet. Anyone can submit them on those sites, and once they're added, everyone gets the button.</p></div>
+          <div><p>On desktop, open <a href="#timings">Skip settings</a> and check that the button is enabled. Use <b>Edit skip times</b> to rescan or add missing times. You can also contribute times to AniSkip or TheIntroDB.</p></div>
         </details>
         <details>
           <summary>The subtitles are still out of sync<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M6 9l6 6 6-6"/></svg></summary>

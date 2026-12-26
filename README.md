@@ -2,7 +2,9 @@
 
 **[Install this community fork](https://lazargugleta.github.io/stremio-skip-intro/)** · [Original project](https://github.com/OsamuDazai666/stremio-skip-intro)
 
-This fork includes fixes for chapter timing, Windows setup, audio search and subtitle selection. The desktop installers share the original install location. Run this fork’s installer to switch updates to this repository. Use only one version at a time.
+Desktop **0.2.0** adds [in-player timing controls and Jellyfin imports](#skip-settings-and-jellyfin-times), named chapters, and an optional [local file scanner](#detect-repeated-segments-in-local-files). Android **0.1.1** includes the phone timing fixes. The timing editor and library tools are for desktop.
+
+The desktop installers share the original install location. Run this fork’s installer to switch updates to this repository. Use only one version at a time.
 
 Netflix-style **Skip Intro**, **Skip Recap**, **Skip Credits** and **Next Episode** buttons for Stremio. It is built with anime in mind but works for any series or movie that has timestamps.
 
@@ -15,6 +17,8 @@ A regular Stremio addon can't do this, because addons have no access to the play
 - **[Stremio Enhanced](https://github.com/REVENGE977/stremio-enhanced)**, which has a built-in plugin system. Note that its Chromium player can't play some files, such as HEVC 10-bit MKV.
 
 ## Skip settings and Jellyfin times
+
+The controls and local analysis tools draw on [Intro Skipper for Jellyfin](https://github.com/intro-skipper/intro-skipper). The desktop plugin works without Jellyfin. For a library scan, run one of the tools below and import its results. The plugin does not monitor your media folders or run Jellyfin server tasks.
 
 On desktop, select the double arrow in the player bar to open **Skip settings**. Choose a mode for each type, including sponsor breaks. Change the first episode rule, countdown, button timeout, offsets or preview behavior. Named Matroska chapters can work without a timestamp service.
 
@@ -185,7 +189,7 @@ To uninstall:
 curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/uninstall-linux.sh | bash
 ```
 
-**Development:** `linux/build.sh` builds the library (gcc, plus gcc-aarch64-linux-gnu for ARM). The **Linux helper** GitHub Actions workflow builds it on every change, then tests it against the real Stremio Flatpak on a virtual screen:
+**Development** — `bash linux/build.sh` builds the library with GCC and the ARM cross-compiler. The [Linux helper workflow](.github/workflows/linux-helper.yml) tests it against the real Stremio Flatpak on a virtual screen.
 - `linux/dev-test.js` checks, from inside the page, that the plugin is loaded, the mpv bridge is hooked, an mpv event arrives, the AniSkip lookup works and the anime map works.
 - `install-linux.sh` and `uninstall-linux.sh` run end to end.
 
@@ -211,7 +215,7 @@ The libraries committed in `linux/` are the ones that workflow built, and the in
 
 To uninstall, uninstall the patched Stremio and install Stremio again from Google Play.
 
-**Development:** `android/` is a Morphe patches project (GPL-3.0, from Morphe's template). The patch is in `android/patches`, and the Java code it adds to Stremio is in `android/extensions`. The **Android patches** GitHub Actions workflow builds the `.mpp` bundle on every push. Pushing a tag `android-vX.Y.Z` publishes a release and points `patches-bundle.json` (read by Morphe Manager) at it.
+**Development** — `android/` is a Morphe patches project (GPL-3.0, from Morphe's template). The patch is in `android/patches`, and the Java code it adds to Stremio is in `android/extensions`. The [Android workflow](.github/workflows/android-patches.yml) builds the `.mpp` bundle. Pushing a tag `android-vX.Y.Z` publishes a release and points `patches-bundle.json` (read by Morphe Manager) at it.
 
 ## Install: Stremio Enhanced
 
@@ -230,14 +234,15 @@ To uninstall, uninstall the patched Stremio and install Stremio again from Googl
 | End credits followed by a post-credits scene or preview | `Skip Credits` · `▶ Next Episode` |
 | Credits of a movie or the last episode | `Skip Credits` |
 | Post-credit preview | `Skip Preview` |
+| A marked ad or sponsor break on desktop | `Skip Ad` |
 
 - The buttons sit bottom-right and move up when Stremio's control bar is visible.
-- When a button is on screen, **Enter** presses it.
+- Press **Enter** to use the visible skip button. If a control has keyboard focus, Enter activates that control.
 - **Auto-skip** (per segment type, in settings): the button fills up over the countdown, then skips and shows a short "Intro skipped" toast. Pausing or seeking cancels the countdown. If you seek back into a segment you already skipped, you get the button again, not a second auto-skip.
 
 ### Settings
-In Stremio Enhanced → Settings → Skip Intro. In normal Stremio there's no settings screen yet, so the defaults below apply.
-- **Intros / Recaps / Previews:** `button` (default), `auto`, or `off`.
+On desktop, select the double arrow in the player bar. In Stremio Enhanced you can also use **Settings → Skip Intro**.
+- Intros, recaps, previews and commercial breaks support `button` (default), `auto` and `off`.
 - **Credits:**
   - `next` (default): Watch Credits + Next Episode.
   - `auto`: plays the next episode automatically, unless something follows the credits, in which case it only skips the credits.
@@ -246,12 +251,15 @@ In Stremio Enhanced → Settings → Skip Intro. In normal Stremio there's no se
 - **Auto-skip countdown:** instant, 3, 5 or 10 s.
 - **Enter shortcut** on/off.
 - **AniSkip** on/off and **TheIntroDB** on/off.
-- **TheIntroDB API key** (optional).
+- **TheIntroDB API key** (optional, in Stremio Enhanced settings).
 
 ## Where the timestamps come from
 
 | Source | Used for |
 |---|---|
+| Local edits | The selected video and runtime on this device |
+| Named Matroska chapters | Intros, recaps, credits, previews and sponsor breaks |
+| Imported JSON | Jellyfin media segments, local scan results or a previous video export |
 | [AniSkip](https://api.aniskip.com) | Anime openings, endings and recaps (crowd-sourced, keyed by MyAnimeList id) |
 | [TheIntroDB](https://theintrodb.org) | Intros, recaps, credits and previews for TV, movies and anime |
 
@@ -271,7 +279,16 @@ AniSkip times are matched to your file's length, within ±30 s, so a release of 
 
 ## Development
 
-There's no build step: each plugin is one plain JS file. Test the subtitles plugin's file repair and ranking with `node --test test/subtitles.test.js`. Test the skip times with `node --test test/skip-intro.test.js`.
+Each desktop plugin is a plain JavaScript file. Run the tests from the repository root with a recent Node.js version and Python 3.10 or later.
+
+```sh
+node --test test/*.test.js
+python -m unittest discover -s test
+```
+
+For a local Android build, use JDK 21, the Android SDK and GitHub Packages access for the Morphe dependencies. Set `GITHUB_ACTOR` and `GITHUB_TOKEN` in the build environment. From `android/`, run `./gradlew :patches:buildAndroid --no-daemon` or `.\gradlew.bat :patches:buildAndroid --no-daemon` on Windows. The bundle appears in `patches/build/libs/`.
+
+The Linux workflow exercises install and removal. Use an isolated Linux account for these steps because the installer changes that account’s Stremio Flatpak configuration.
 
 `test/harness.html` fakes Stremio's player DOM and core state, so you can test the UI and the live lookups in a normal browser:
 
