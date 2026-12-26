@@ -16,8 +16,8 @@ set -euo pipefail
 
 APP_ID="com.stremio.Stremio"
 REPO_RAW="${SKIPINTRO_REPO_RAW:-https://raw.githubusercontent.com/lazargugleta/stremio-skip-intro/main}"
-SHA256_x86_64="9f564e42442a2ebaca96d3d210ec041dd88ff742fcd292dc8dae0fe0992293e8"
-SHA256_aarch64="6bdbab92d25090a53803502c8b2195c0f2a47a6056512d592863141d38b26bb8"
+SHA256_x86_64="2ac641f78b106ee78ebfc3ed90b769cbc0085c29bd0cc922611114065912c304"
+SHA256_aarch64="aca1b61694c3ede53000e14afedb27f754c674c78449c18b68a8f42c7207ff1f"
 DIR="$HOME/.var/app/$APP_ID/data/stremio-skip-intro"
 
 say() { printf '  %s\n' "$1"; }

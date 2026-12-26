@@ -193,7 +193,7 @@ curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/uninstall-linux.sh 
 - `linux/dev-test.js` checks, from inside the page, that the plugin is loaded, the mpv bridge is hooked, an mpv event arrives, the AniSkip lookup works and the anime map works.
 - `install-linux.sh` and `uninstall-linux.sh` run end to end.
 
-The libraries committed in `linux/` are the ones that workflow built, and the installer checks their SHA-256.
+The bundled libraries in `linux/` were built on Ubuntu 22.04 with `bash linux/build.sh`. The installer checks the SHA-256 for each architecture.
 
 ## Install: Android (Stremio app)
 
