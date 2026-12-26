@@ -520,6 +520,61 @@ test('silence, steady noise, unrelated episodes and brief repeats are not openin
   assert.equal(await match(a, b), null);
 });
 
+test('quiet seeks use the nearest sustained pause, leave room for speech and never advance the marker', () => {
+  const { quietEnd } = load().plugin._internals;
+  const level = new Float32Array(8000 * 4).fill(.15);
+  const destination = () => quietEnd(level, 10, 13);
+  assert.equal(destination(), 13);
+  level.fill(0, 0, 8000); // too far back
+  level.fill(0, 2 * 8000, 2.3 * 8000); // too short
+  assert.equal(destination(), 13);
+  level.fill(.001, 1 * 8000, 1.6 * 8000);
+  assert.ok(Math.abs(destination() - 11.48) < .001);
+  level.fill(0, 2 * 8000, 2.6 * 8000);
+  assert.ok(Math.abs(destination() - 12.48) < .001);
+  level[2.7 * 8000] = NaN; // missing fragment
+  assert.equal(destination(), 13);
+  level.fill(0, 2.5 * 8000); // already quiet at the marker
+  assert.equal(destination(), 13);
+  level.fill(0);
+  assert.equal(destination(), 13);
+});
+
+test('a pause affects only the matching seek, leaves saved times intact and never rewinds', () => {
+  const { plugin } = load();
+  const c = plugin.controller, seeks = [];
+  c.video = { time: 10, duration: 200, seek: (to) => seeks.push(to) };
+  const cue = { type: 'intro', start: 5, end: 30, skipTo: 30, source: 'Chapter' };
+  c.segments = [cue];
+  c.quietEnds.set('Chapter/intro/5/30', 29);
+  assert.equal(c.activeSegment(29.1), null);
+  for (const source of ['Manual', 'Imported', 'Jellyfin']) assert.equal(c.destination({ ...cue, source }), 30);
+  assert.equal(c.destination({ ...cue, skipTo: 55 }), 55);
+  c.skip(cue, 'one', false);
+  assert.equal(cue.end, 30);
+  assert.equal(cue.skipTo, 30);
+  c.video.time = 29.1;
+  c.skip(cue, 'two', false);
+  assert.deepEqual(seeks, [29]);
+  c.stopScan();
+  assert.equal(c.destination(cue), 30);
+});
+
+test('the pause check skips explicit timings, disabled scans, offsets and combined destinations', async () => {
+  for (const [source, settings, skipTo] of [
+    ['Manual'], ['Imported'], ['Jellyfin'], ['Chapter', { si_quiet: false }], ['Chapter', { si_scan: false }],
+    ['AniSkip', { si_intro_start: '1' }], ['TheIntroDB', { si_intro_end: '-1' }], ['Chapter', {}, 60],
+  ]) {
+    const { plugin, window } = load();
+    let calls = 0;
+    window.core = { getState() { calls++; } };
+    Object.assign(plugin.settings, settings);
+    const automatic = [{ type: 'intro', source, start: 4, end: 30, skipTo: skipTo || 30 }];
+    await plugin._internals.scanPlayback(info, 200, { ids: {}, automatic }, new AbortController().signal, false);
+    assert.equal(calls, 0, source);
+  }
+});
+
 test('fingerprint storage has a size limit, expires and ignores malformed records', async () => {
   const store = new Map();
   const { scanHistory, rememberAudio } = load(null, [], null, {}, store).plugin._internals;
