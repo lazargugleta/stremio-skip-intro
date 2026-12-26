@@ -203,3 +203,22 @@ test('specials can be excluded before any request and previews can be kept', asy
   ]], 500);
   assert.equal(segs[0].skipTo, 470);
 });
+
+test('edits replace one type and survive rescans without applying automatic offsets', () => {
+  const { plugin } = load();
+  plugin.settings.si_intro_end = '5';
+  const { applyEdits } = plugin._internals;
+  const automatic = [{ type: 'intro', start: 3, end: 40 }, { type: 'outro', start: 150, end: 200 }];
+  const edits = { intro: [{ start: 5, end: 42 }, { start: 110, end: 130 }] };
+  assert.deepEqual(plain(applyEdits(automatic, edits, 200).map((s) => s.skipTo)), [42, 130, 200]);
+  assert.deepEqual(plain(applyEdits(automatic, { intro: [] }, 200).map((s) => s.skipTo)), [200]);
+  assert.equal(applyEdits(automatic, {}, 200)[0].skipTo, 45);
+});
+test('edited ranges must be finite, ordered and within the video', () => {
+  const { validRows } = load().plugin._internals;
+  for (const [start, end] of [[-1, 4], [1, 3], [1, 200], [NaN, 7], [4, Infinity], ['1', 8]]) {
+    assert.equal(validRows('intro', [{ start, end }], 100), false);
+  }
+  assert.equal(validRows('intro', [{ start: 0, end: 10 }, { start: 9, end: 12 }], 100), false);
+  assert.equal(validRows('__proto__', [], 100), false);
+});
