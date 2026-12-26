@@ -1,7 +1,7 @@
 /**
  * @name Skip Intro
- * @description Skip intros, recaps, credits, previews and sponsor breaks. Edit times in the player or use chapters, automatic Jellyfin timings, AniSkip and TheIntroDB.
- * @version 0.3.1
+ * @description Skip intros, recaps, credits, previews and sponsor breaks. Scan playback locally or use chapters, Jellyfin, AniSkip and TheIntroDB.
+ * @version 0.4.0
  * @author stremio-skip-intro
  * @updateUrl https://raw.githubusercontent.com/lazargugleta/stremio-skip-intro/main/skip-intro.plugin.js
  */
@@ -18,7 +18,7 @@
   // Constants
   // ---------------------------------------------------------------------------
 
-  const VERSION = '0.3.1';
+  const VERSION = '0.4.0';
   const ANISKIP_API = 'https://api.aniskip.com/v2';
   const TIDB_API = 'https://api.theintrodb.org/v4';
   const ANIME_LIST_URL = 'https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json';
@@ -74,6 +74,7 @@
     },
     { key: 'si_preview', type: 'select', label: 'Next-episode previews', description: 'Shows a "Skip Preview" button for post-credit previews.', defaultValue: 'button', options: MODE_OPTIONS },
     { key: 'si_commercial', type: 'select', label: 'Commercials and sponsors', defaultValue: 'button', options: MODE_OPTIONS },
+    { key: 'si_scan', type: 'toggle', label: 'Scan playback on this device', description: 'Use the local Stremio service to compare opening and ending audio and look for credits. Uses extra data.', defaultValue: true },
     { key: 'si_chapters', type: 'toggle', label: 'Read chapters from the video', defaultValue: true },
     { key: 'si_captions', type: 'toggle', label: 'Find recaps and previews in subtitle files', defaultValue: false },
     { key: 'si_anime_tail', type: 'toggle', label: 'Treat short anime tails as previews', defaultValue: false },
@@ -162,6 +163,7 @@
 
   function onSettingsChanged() {
     // Sources may have changed: force a reload of the segments for the current video.
+    controller.stopScan();
     controller.key = null;
     ui.hide();
   }
@@ -792,7 +794,7 @@
     try {
       const res = await fetch(url, { headers: { Range: 'bytes=0-' + (CHAPTER_BYTES - 1) }, signal: ctrl.signal });
       if (res.status !== 206) return []; // no range support: don't download the whole file
-      return parseMkvChapters(new Uint8Array(await res.arrayBuffer()), chapters);
+      return parseMkvChapters(await readBytes(res, CHAPTER_BYTES), chapters);
     } catch (_) {
       return []; // e.g. a host without CORS: keep the times as they are
     } finally {
@@ -869,12 +871,311 @@
     for (const s of segs) {
       s.skipTo = s.end;
       // Credits followed directly by a preview: skipping credits also skips the preview.
-      if (s.type === 'outro' && asBool(settings.si_join) && settings.si_preview !== 'off') {
+      if (s.type === 'outro' && !s.inferred && asBool(settings.si_join) && settings.si_preview !== 'off') {
         for (const p of segs) if (p.type === 'preview' && p.start >= s.start && p.start - s.end <= 2) s.skipTo = Math.max(s.skipTo, p.end);
       }
       s.isTail = s.skipTo >= duration - 3;
     }
     return segs;
+  }
+
+  // Fill gaps in the usual timing sources using only the local Stremio service.
+  const SCAN_STORE = 'skipintro.scans.v1';
+  const SAMPLE_RATE = 8000;
+
+  async function pageReadServer(w) {
+    const core = w.core?.getState ? w.core : w.services?.core?.transport;
+    const ctx = await core?.getState('ctx');
+    return ctx?.profile?.settings?.streamingServerUrl;
+  }
+
+  function localServer(value) {
+    try {
+      const u = new URL(value);
+      if (!['http:', 'https:'].includes(u.protocol) || !['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)
+          || u.username || u.password || u.pathname !== '/' || u.search || u.hash) return null;
+      return u.origin;
+    } catch (_) { return null; }
+  }
+
+  // Enforce the cap even on a chunked response or an incorrect Content-Length.
+  async function readBytes(response, limit) {
+    const reader = response.body?.getReader();
+    if (!reader || Number(response.headers.get('content-length')) > limit) {
+      await reader?.cancel();
+      throw new Error('Unsupported response size');
+    }
+    const parts = [];
+    let size = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > limit) {
+        await reader.cancel();
+        throw new Error('Scan byte limit');
+      }
+      parts.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let pos = 0;
+    for (const part of parts) { bytes.set(part, pos); pos += part.length; }
+    return bytes;
+  }
+
+  // Three coarse values per tenth of a second. Retain no samples, titles or URLs.
+  function audioPrint(samples) {
+    const stride = SAMPLE_RATE / 10;
+    const out = new Uint8Array(Math.floor(samples.length / stride) * 3);
+    for (let i = 0, j = 0; j < out.length; i += stride, j += 3) {
+      let energy = 0, fast = 0, slow = 0;
+      for (let n = i + 4; n < i + stride; n++) {
+        const s = samples[n];
+        energy += s * s;
+        fast += (s - samples[n - 1]) ** 2;
+        slow += (s - samples[n - 4]) ** 2;
+      }
+      if (energy < stride * 1e-6) continue;
+      out[j] = Math.min(255, Math.round(64 * Math.sqrt(fast / energy)));
+      out[j + 1] = Math.min(255, Math.round(64 * Math.sqrt(slow / energy)));
+      out[j + 2] = Math.max(1, Math.round(64 + 10 * Math.log10(energy / stride)));
+    }
+    return out;
+  }
+
+  // Compare different episodes at every offset. Reject silence, static tones, isolated
+  // stings and runs without enough changes to distinguish them from background noise.
+  async function repeatedAudio(a, b, signal) {
+    const na = a.length / 3, nb = b.length / 3, min = 160;
+    let best = null, lastYield = performance.now();
+    for (let d = min - nb; d <= na - min; d++) {
+      // Long openings can take several frames to compare. Keep playback controls responsive.
+      if (d % 64 === 0 && performance.now() - lastYield > 6 && window.setTimeout) {
+        await new Promise((resume) => window.setTimeout(resume, 0));
+        if (signal?.aborted) return null;
+        lastYield = performance.now();
+      }
+      const stop = Math.min(na, nb + d);
+      let first = -1, last = -1, hits = 0, changes = 0, score = 0;
+      for (let i = Math.max(0, d); i < stop; i++) {
+        const x = i * 3, y = (i - d) * 3;
+        const diff = Math.abs(a[x] - b[y]) + Math.abs(a[x + 1] - b[y + 1]);
+        if (a[x + 2] && b[y + 2] && diff <= 15 && Math.abs(a[x + 2] - b[y + 2]) <= 10) {
+          if (first < 0) first = i;
+          if (last === i - 1 && i > first &&
+              Math.abs(a[x] - a[x - 3]) + Math.abs(a[x + 1] - a[x - 2]) >= 18) changes++;
+          last = i;
+          hits++;
+          score += 20 - diff;
+          const length = i - first + 1;
+          if (length >= min && hits >= length * .8 && changes >= length * .07 && score > (best?.score || 0)) {
+            best = { start: first / 10, end: (last + 1) / 10, score };
+          }
+        } else {
+          score -= 24;
+          if (score <= 0 || i - last > 6) {
+            first = -1;
+            hits = changes = score = 0;
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  async function scanGroup(q, info) {
+    const key = ['imdb', 'tmdb', 'kitsu', 'mal', 'anilist'].find((name) => q[name]);
+    const series = key ? key + ':' + q[key] : info.metaId;
+    if (!series || !Number.isSafeInteger(q.episode) || q.episode < 0 || !window.crypto?.subtle) return null;
+    const bytes = new TextEncoder().encode(series + ':' + (q.season ?? 'absolute'));
+    const hash = await window.crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(hash, 0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function scanHistory() {
+    try {
+      const rows = JSON.parse(localStorage.getItem(SCAN_STORE) || '[]');
+      const cutoff = Date.now() - 30 * 86400000;
+      const keep = rows.slice(-16).filter((r) => r?.at > cutoff && r.at <= Date.now() && /^[0-9a-f]{32}$/.test(r.group)
+        && Number.isSafeInteger(r.episode) && ['intro', 'outro'].every((k) =>
+          !r[k] || (typeof r[k] === 'string' && r[k].length <= 7200 && /^[A-Za-z0-9+/]+$/.test(r[k]) && r[k].length % 4 === 0)));
+      if (keep.length !== rows.length) localStorage.setItem(SCAN_STORE, JSON.stringify(keep));
+      return keep;
+    } catch (_) { return []; }
+  }
+
+  async function rememberAudio(group, episode, type, print, signal) {
+    const rows = scanHistory();
+    const same = (r) => r.group === group && r.episode === episode;
+    const current = { ...rows.find(same), group, episode, at: Date.now(), [type]: btoa(String.fromCharCode(...print)) };
+    const others = rows.filter((r) => !same(r));
+    localStorage.setItem(SCAN_STORE, JSON.stringify([...others.slice(-15), current]));
+    let best = null;
+    for (const other of others.filter((r) => r.group === group && r[type]).slice(-2)) {
+      const prior = Uint8Array.from(atob(other[type]), (c) => c.charCodeAt(0));
+      const match = await repeatedAudio(print, prior, signal);
+      if (signal?.aborted) return null;
+      if (match && (!best || match.score > best.score)) best = match;
+    }
+    return best;
+  }
+
+  // Stremio's local HLS v2 service and fragment timing follow audio.plugin.js.
+  function mp4Start(init, fragment) {
+    const box = (bytes, name) => {
+      const at = bytes.findIndex((_, i) => i >= 4 && [...name].every((c, k) => bytes[i + k] === c.charCodeAt(0)));
+      return at < 0 ? null : new DataView(bytes.buffer, bytes.byteOffset + at + 4);
+    };
+    const mdhd = box(init, 'mdhd');
+    const tfdt = box(fragment, 'tfdt');
+    const elst = box(init, 'elst');
+    if (!mdhd || !tfdt) throw new Error('unexpected audio format');
+    const scale = mdhd.getUint8(0) === 1 ? mdhd.getUint32(20) : mdhd.getUint32(12);
+    const time = tfdt.getUint8(0) === 1 ? Number(tfdt.getBigUint64(4)) : tfdt.getUint32(4);
+    const skip = !elst || !elst.getUint32(4) ? 0 : elst.getUint8(0) === 1 ? Number(elst.getBigInt64(16)) : elst.getInt32(12);
+    return (time + Math.max(0, skip)) / scale;
+  }
+
+  async function scanAudio(server, url, duration, types, read, signal, accept) {
+    const session = server + '/hlsv2/ssi' + Math.random().toString(36).slice(2);
+    const query = '?' + new URLSearchParams({ mediaURL: url, videoCodecs: 'h264', audioCodecs: 'aac', maxAudioChannels: '8' });
+    const get = (path, limit) => read(session + '/audio0' + path + query, limit);
+    try {
+      const list = new TextDecoder().decode(await get('.m3u8', 1024 * 1024));
+      if (!list.includes('#EXT-X-ENDLIST')) throw new Error('Not a finite stream');
+      const pieces = [];
+      let time = 0;
+      for (const m of list.matchAll(/#EXTINF:([\d.]+)[^\n]*\n[^\n]*?segment(\d+)\.m4s/g)) {
+        const length = Number(m[1]);
+        if (!(length > 0 && length <= 30) || pieces.length > 5000) throw new Error('Unsupported audio layout');
+        pieces.push({ start: time, end: time + length, n: m[2] });
+        time += length;
+      }
+      if (!pieces.length || Math.abs(time - duration) > 3) throw new Error('Different runtime');
+      const init = await get('/init.mp4', 128 * 1024);
+      const decoder = new OfflineAudioContext(1, 1, SAMPLE_RATE);
+      for (const type of types) {
+        const opening = type === 'intro';
+        const length = Math.min(duration / 2, opening ? 180 : 120);
+        const from = opening ? 0 : duration - length;
+        const samples = new Float32Array(Math.round(length * SAMPLE_RATE));
+        const wanted = pieces.filter((p) => p.end > from && p.start < from + length);
+        if (wanted.length > 42) throw new Error('Too many pieces');
+        for (let i = 0; i < wanted.length; i += 6) {
+          const parts = [];
+          for (const p of wanted.slice(i, i + 6)) parts.push(await get('/segment' + p.n + '.m4s', 2 * 1024 * 1024));
+          const start = mp4Start(init, parts[0]);
+          const audio = await decoder.decodeAudioData(await new Blob([init, ...parts]).arrayBuffer());
+          if (signal.aborted) return;
+          const at = Math.round((start - from) * SAMPLE_RATE);
+          for (let c = 0; c < Math.min(audio.numberOfChannels, 2); c++) {
+            const channel = audio.getChannelData(c);
+            const end = Math.min(channel.length, samples.length - at);
+            for (let j = Math.max(0, -at); j < end; j++) samples[at + j] += channel[j];
+          }
+        }
+        await accept(type, audioPrint(samples), from);
+      }
+    } finally {
+      fetch(session + '/destroy', { credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' }).catch(() => {});
+    }
+  }
+
+  // Same conservative dark-background test as tools/scan_times.py.
+  function creditFrame(pixels) {
+    let dark = 0, lines = 0, first = -1, last = -1;
+    for (let y = 0; y < 72; y++) {
+      let low = 255, high = 0, edges = 0;
+      for (let x = 0; x < 128; x++) {
+        const i = y * 128 + x, v = pixels[i];
+        if (v <= 28) dark++;
+        if (x && Math.abs(v - pixels[i - 1]) >= 38) edges++;
+        low = Math.min(low, v);
+        high = Math.max(high, v);
+      }
+      if (high - low >= 55 && edges >= 8) {
+        if (first < 0) first = y;
+        last = y;
+        lines++;
+      }
+    }
+    return dark >= pixels.length * .85 && lines >= 5 && last - first >= 12;
+  }
+
+  async function scanCredits(server, url, duration, read) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 72;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const query = new URLSearchParams({ from: encodeURIComponent(url) });
+    const step = Math.min(12, Math.max(8, Math.floor(duration / 25)));
+    let end = 0, start = 0, count = 0;
+    for (let i = 0; i < 14; i++) {
+      const at = Math.floor(duration - 4 - i * step);
+      if (at < duration / 2 || (!count && i >= 5)) break;
+      query.set('at', at);
+      const data = await read(server + '/thumb.jpg?' + query, 768 * 1024);
+      const image = await createImageBitmap(new Blob([data], { type: 'image/jpeg' }));
+      try { ctx.drawImage(image, 0, 0, 128, 72); } finally { image.close(); }
+      const rgba = ctx.getImageData(0, 0, 128, 72).data;
+      const gray = new Uint8Array(128 * 72);
+      for (let j = 0; j < gray.length; j++) gray[j] = (rgba[j * 4] + 2 * rgba[j * 4 + 1] + rgba[j * 4 + 2]) / 4;
+      if (creditFrame(gray)) {
+        if (!count) end = at;
+        start = at;
+        count++;
+      } else if (count >= 3) break;
+      else count = 0;
+    }
+    // Keep both edges inside the confirmed run. Never auto-skip a visual guess.
+    return count >= 3 ? { type: 'outro', start, end, source: 'Credit frames' } : null;
+  }
+
+  async function scanPlayback(info, duration, result, signal, frames, found) {
+    const { ids } = result;
+    const edits = readEdits(info, duration);
+    if (!asBool(settings.si_scan) || edits.manualOnly || duration < 60 || !Number.isFinite(duration)
+        || (ids.season === 0 && !asBool(settings.si_specials)) || !/^https?:\/\//i.test(info.streamUrl || '')) return '';
+    const stream = new URL(info.streamUrl);
+    if (stream.username || stream.password || stream.href.length > 8192) return '';
+    const missing = (type) => settings['si_' + type] !== 'off' && !Object.hasOwn(edits, type)
+      && !result.automatic?.some((s) => s.type === type);
+    const types = ['intro', 'outro'].filter(missing);
+    if (!types.length || (frames ? !types.includes('outro') : !ids.isSeries)) return '';
+    const server = localServer(await inPage(pageReadServer));
+    if (!server || signal.aborted) return 'Scanning needs a local Stremio service.';
+    let remaining = 12 * 1024 * 1024;
+    const read = async (path, limit) => {
+      if (signal.aborted || remaining <= 0) throw new Error('Scan stopped');
+      const res = await fetch(path, { signal, redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
+      if (!res.ok) throw new Error('Local service unavailable');
+      const bytes = await readBytes(res, Math.min(remaining, limit));
+      remaining -= bytes.length;
+      return bytes;
+    };
+    if (frames) {
+      if (typeof createImageBitmap !== 'function') return '';
+      const credits = await scanCredits(server, info.streamUrl, duration, read);
+      if (credits && !signal.aborted) found(credits);
+      return credits ? 'Found credits in the video.' : 'No clear credits found.';
+    }
+    let learned = false, matched = false;
+    const group = await scanGroup(ids, info);
+    if (group && typeof OfflineAudioContext !== 'undefined' && !signal.aborted) {
+      try {
+        await scanAudio(server, info.streamUrl, duration, types, read, signal, async (type, print, from) => {
+          if (signal.aborted) return;
+          const match = await rememberAudio(group, ids.episode, type, print, signal);
+          learned = true;
+          // If the opening continues beyond our window, we don't know its end.
+          if (!match || (type === 'intro' && match.end >= print.length / 30 - .3)) return;
+          matched = true;
+          found({ type, start: from + match.start, end: from + match.end - .2, source: 'Repeated audio' });
+        });
+      } catch (_) { /* Keep the chapter, catalog and frame fallbacks. */ }
+    }
+    return matched ? 'Local scan found a match.' : learned ? 'Saved a local fingerprint. Play another episode to compare.' :
+      'Local scan unavailable for this stream.';
   }
 
   async function resolveSegments(info, duration, onLocal) {
@@ -964,7 +1265,7 @@
       }
     }
     const tail = credits && duration - credits.end;
-    if (anime && asBool(settings.si_anime_tail) && tail >= 10 && tail <= 60 && !extra.some((s) => s.type === 'preview')) {
+    if (anime && !credits?.inferred && asBool(settings.si_anime_tail) && tail >= 10 && tail <= 60 && !extra.some((s) => s.type === 'preview')) {
       extra.push({ type: 'preview', start: credits.end, end: duration, source: 'Estimated preview' });
     }
     return extra.length ? mergeSegments([detected, extra], duration) : detected;
@@ -1116,7 +1417,7 @@
 
   function adjustTimes(segments, duration) {
     return segments.map((s, i) => {
-      if (s.source === 'Manual' || (s.type !== 'intro' && s.type !== 'outro')) return s;
+      if (s.inferred || s.source === 'Manual' || (s.type !== 'intro' && s.type !== 'outro')) return s;
       const offset = (edge) => Math.max(-5, Math.min(5, Number(settings['si_' + s.type + '_' + edge]) || 0));
       const start = Math.max(0, s.start + offset('start'));
       const next = segments[i + 1];
@@ -1325,7 +1626,8 @@
       else delete next.manualOnly;
       save(next);
       manualOnly.checked = !!edits.manualOnly;
-      if (pairing && !manualOnly.checked && current()) controller.load(info, duration);
+      if (manualOnly.checked) controller.stopScan();
+      else if (current() && (pairing || asBool(settings.si_scan))) controller.load(info, duration);
     };
     box.ontoggle = () => { if (box.open) render(); };
     box.querySelector('button').onclick = () => {
@@ -1403,6 +1705,21 @@
       if (!updateEditor?.()) updateEditor = segmentEditor(status);
     });
     jellyfinSettings(form);
+    const scan = document.createElement('details');
+    scan.innerHTML = '<summary>Local scans</summary><p>When timings are missing, Stremio can read extra data from the playing stream. Only short audio fingerprints for up to 16 episodes are kept on this device for 30 days. Estimates always wait for a click.</p>' +
+      '<p aria-live="polite"></p><button type="button">Clear scan history</button>';
+    const scanStatus = scan.querySelector('p[aria-live]');
+    const showScan = () => { scanStatus.textContent = controller.scanStatus || (asBool(settings.si_scan) ? 'No scan needed yet.' : 'Scanning is off.'); };
+    showScan();
+    dialog.addEventListener('si-times', showScan);
+    scan.querySelector('button').onclick = () => {
+      controller.stopScan();
+      try {
+        localStorage.removeItem(SCAN_STORE);
+        scanStatus.textContent = 'History cleared.';
+      } catch (_) { scanStatus.textContent = 'Storage is unavailable.'; }
+    };
+    form.append(scan);
     for (const s of SETTINGS_SCHEMA) {
       if (s.type === 'input') continue; // Do not put API keys in the player.
       const label = document.createElement('label');
@@ -1586,6 +1903,10 @@
     loading: false,
     segments: [],
     lastResult: null,
+    scan: null,
+    scanStatus: '',
+    scanned: [],
+    checkedCredits: false,
     lastInfoPoll: 0,
     infoPolling: false,
     handled: new Set(), // segments already skipped/auto-skipped (no auto-skip again)
@@ -1612,6 +1933,7 @@
     },
 
     reset() {
+      this.stopScan();
       this.reqId++;
       this.key = null;
       this.info = null;
@@ -1660,6 +1982,9 @@
         this.lastInfoPoll = now;
         this.pollInfo();
       }
+      // Defer thumbnail seeks until the last part of playback.
+      if (this.key && this.lastResult && !this.loading && !this.scan && !this.checkedCredits &&
+          video.time >= Math.max(video.duration / 2, video.duration - 600)) this.scanLocal(true);
       this.update();
     },
 
@@ -1672,7 +1997,7 @@
         const key = info.videoId + '|' + (video ? video.key : '');
         if (this.info) this.info.hasNext = info.hasNext;
         if (video && video.kind === 'mpv') mpvPlayer.fallbackDuration = info.duration;
-        if (key === this.key) return;
+        if (key === this.key && (!info.streamUrl || this.info?.streamUrl === info.streamUrl)) return;
         const duration = video ? video.duration : NaN;
         if (!Number.isFinite(duration) || duration <= 0) return; // wait for metadata
         this.reset();
@@ -1684,7 +2009,55 @@
       }
     },
 
+    stopScan() {
+      this.scan?.abort();
+      this.scan = null;
+      this.scanned = [];
+      this.checkedCredits = false;
+      this.scanStatus = '';
+    },
+
+    includeScans(info, duration) {
+      const result = this.lastResult;
+      if (!this.scanned.length || !result?.detected) return;
+      result.detected = mergeSegments([result.detected, this.scanned], duration);
+      result.automatic = withHints(result.detected, info.captionHints, duration, result.anime);
+      this.segments = result.segments = applyEdits(result.automatic, readEdits(info, duration), duration);
+    },
+
+    async scanLocal(frames) {
+      const { info, video, lastResult } = this;
+      if (!info || !video || !lastResult) return;
+      if (frames) this.checkedCredits = true;
+      const duration = video.duration;
+      const job = this.scan = new AbortController();
+      const timer = setTimeout(() => job.abort(), frames ? 25000 : 60000);
+      const previous = this.scanStatus;
+      this.scanStatus = frames ? 'Looking for credits…' : 'Comparing episodes…';
+      refreshEditor();
+      let status = '';
+      try {
+        status = await scanPlayback(info, duration, lastResult, job.signal, frames, (s) => {
+          if (job.signal.aborted || this.scan !== job || this.info !== info || this.video !== video
+              || Math.abs(video.duration - duration) > 2 || readEdits(info, duration).manualOnly) return;
+          this.scanned.push({ ...s, inferred: true });
+          this.includeScans(info, duration);
+          refreshEditor();
+        });
+      } catch (_) {
+        status = 'Local scan unavailable for this stream.';
+      } finally {
+        clearTimeout(timer);
+        if (this.scan === job) {
+          this.scan = null;
+          this.scanStatus = job.signal.aborted ? 'Scan timed out.' : status || previous;
+          refreshEditor();
+        }
+      }
+    },
+
     async load(info, duration, attempt = 0) {
+      if (!attempt) this.stopScan();
       const req = ++this.reqId;
       this.loading = true;
       refreshEditor();
@@ -1698,6 +2071,8 @@
         if (req !== this.reqId) return;
         this.segments = result.segments;
         this.lastResult = result;
+        this.includeScans(info, duration);
+        if (!attempt) this.scanLocal(false);
         if (result.failed && attempt < MAX_RETRIES) {
           setTimeout(() => { if (req === this.reqId) this.load(info, duration, attempt + 1); }, RETRY_MS);
         }
@@ -1770,12 +2145,12 @@
       if (mode === 'off') return null;
 
       const countdown = Math.max(0, Number(settings.si_countdown) || 0);
-      const canAuto = !this.handled.has(id) && !this.autoCancelled.has(id);
+      const canAuto = !seg.inferred && !this.handled.has(id) && !this.autoCancelled.has(id);
       const hasNext = !!(this.info && this.info.hasNext);
 
       // End of the episode: Netflix-style "Watch Credits" / "Skip Credits" + "Next Episode".
       const outroMode = String(settings.si_outro || 'off');
-      const nextMode = hasNext && (outroMode === 'next' || outroMode === 'auto');
+      const nextMode = !seg.inferred && hasNext && (outroMode === 'next' || outroMode === 'auto');
       if (nextMode && (seg.type === 'outro' || (seg.type === 'preview' && seg.isTail && asBool(settings.si_join)))) {
         const auto = outroMode === 'auto' && canAuto;
         const next = () => this.playNext(id);
@@ -1892,6 +2267,7 @@
       videoId: controller.info && controller.info.videoId,
       name: controller.info && controller.info.name,
       loading: controller.loading,
+      scan: controller.scanStatus,
       player: controller.video && controller.video.kind,
       time: controller.video ? Math.round(controller.video.time) : null,
       mpv: MpvBridge.available() ? { hooked: MpvBridge.hooked, template: !!MpvBridge.template, props: MpvBridge.props } : null,
@@ -1899,13 +2275,14 @@
       segments: controller.segments,
     }),
     // Exposed for debugging and tests.
-    _internals: { MpvBridge, saveSetting, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, adjustTimes, editedSegments, applyEdits, validRows, parseLibrary, libraryTimes, captionHints, withHints, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
+    _internals: { localServer, readBytes, audioPrint, repeatedAudio, scanGroup, scanHistory, rememberAudio, creditFrame, scanPlayback, MpvBridge, saveSetting, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, adjustTimes, editedSegments, applyEdits, validRows, parseLibrary, libraryTimes, captionHints, withHints, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
   };
 
   initSettings()
     .catch((e) => warn('settings init failed', e))
     .finally(() => {
       if (!window.__skipIntroLoaded) return; // destroyed before settings finished loading
+      scanHistory(); // Discard expired entries even if the next playback already has timings.
       timers.push(setInterval(() => {
         try { controller.tick(); } catch (e) { warn('tick failed', e); }
       }, TICK_MS));
