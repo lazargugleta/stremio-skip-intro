@@ -106,7 +106,9 @@ public final class Media3 {
             int type = times.typeAt(position, duration);
             long now = SystemClock.elapsedRealtime();
             long restore = actions.undoAt(position, now);
-            if (type < 0 && restore >= 0 && Math.abs(times.durationMs - duration) <= Lookup.SAME_DURATION_MS) {
+            // A preview can start exactly where the matched credits end. Give Undo priority.
+            if ((type < 0 || type == SegmentActions.PREVIEW && times.matchedCredits)
+                && restore >= 0 && Math.abs(times.durationMs - duration) <= Lookup.SAME_DURATION_MS) {
                 if (tapped == UNDO) {
                     actions.clearUndo();
                     api.getMethod("seekTo", long.class).invoke(player, restore);
@@ -122,7 +124,7 @@ public final class Media3 {
             if (type < 0 || !SegmentActions.enabled(type)) return false;
             long target = times.target(type);
             if (tapped >= 0 && target != tapped) return false;
-            if (tapped >= 0 || actions.automatic(type, times) && !AudioScan.checkingPause(times, type, target)
+            if (tapped >= 0 || actions.automatic(type, times, duration) && !AudioScan.checkingPause(times, type, target)
                 && (boolean) api.getMethod("isPlaying").invoke(player)) {
                 api.getMethod("seekTo", long.class).invoke(player, target);
                 actions.skipped(type, position, target, duration, now);

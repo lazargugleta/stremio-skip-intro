@@ -662,7 +662,56 @@ test('visual credits need several separated lines of high contrast text', () => 
   assert.equal(creditFrame(pixels.map((v) => v || 70)), false);
 });
 
-test('local estimates never override manual or chapter times, auto-seek, join a preview or skip past credits', () => {
+test('audio Auto skips each match once, preserves a following preview and can undo both seeks', () => {
+  const { plugin } = load();
+  const c = plugin.controller, seeks = [];
+  Object.assign(plugin.settings, { si_intro: 'auto', si_outro: 'auto', si_preview: 'auto', si_join: true, si_countdown: '0' });
+  c.info = { ...info, hasNext: true };
+  c.video = { time: 18.625, duration: 200, key: 'episode', paused: false, seek(t) { this.time = t; seeks.push(t); } };
+  c.lastResult = { detected: [{ type: 'preview', start: 180, end: 200 }], ids: { episode: 2 } };
+  c.scanned = [{ type: 'intro', start: 12, end: 45 }, { type: 'outro', start: 150, end: 180 }]
+    .map(s => ({ ...s, source: 'Repeated audio', inferred: true }));
+  c.includeScans(c.info, 200);
+  for (const [from, to] of [[18.625, 45], [157, 180]]) {
+    c.video.time = from;
+    const cue = c.activeSegment(from), id = cue.type + '@' + cue.start.toFixed(1);
+    c.update();
+    c.onSeek();
+    assert.equal(c.video.time, to);
+    assert.equal(c.canUndo(), true);
+    c.undoSkip();
+    assert.equal(c.video.time, from);
+    assert.equal(c.buildSpec(cue, id).auto, false);
+  }
+  assert.deepEqual(seeks, [45, 18.625, 180, 157]);
+});
+
+test('audio matches respect the countdown, pause, first episode, Off and the time left to undo', () => {
+  const { plugin } = load();
+  const c = plugin.controller;
+  Object.assign(plugin.settings, { si_intro: 'auto', si_first: 'button', si_outro: 'auto', si_countdown: '3' });
+  c.video = { duration: 200, paused: false };
+  c.info = { hasNext: true };
+  const cue = { type: 'intro', start: 10, end: 35, skipTo: 35, source: 'Repeated audio', inferred: true };
+  const spec = () => c.buildSpec(cue, 'match');
+  c.lastResult = { ids: { episode: 1 } };
+  assert.equal(spec().auto, false);
+  c.lastResult.ids.episode = 2;
+  assert.equal(spec().buttons[0].countdown, 3);
+  c.video.paused = true;
+  assert.equal(spec().auto, false);
+  c.video.paused = false;
+  plugin.settings.si_intro = 'off';
+  assert.equal(spec(), null);
+  Object.assign(cue, { type: 'outro', start: 160, end: 195, skipTo: 195 });
+  assert.equal(spec().auto, true);
+  assert.equal(spec().buttons.length, 1);
+  cue.end = cue.skipTo = 195.01;
+  assert.equal(spec().auto, false);
+  assert.equal(spec().buttons[0].label, 'Skip Credits');
+});
+
+test('visual credit estimates never auto-seek, join a preview or override other sources', () => {
   const { plugin } = load();
   const c = plugin.controller;
   Object.assign(plugin.settings, { si_outro: 'auto', si_intro: 'auto', si_countdown: '0', si_join: true, si_outro_end: '5' });
@@ -681,16 +730,15 @@ test('local estimates never override manual or chapter times, auto-seek, join a 
   assert.equal(plugin._internals.applyEdits(c.segments, { outro: [] }, 200).some(s => s.type === 'outro'), false);
 });
 
-test('only a confirmed audio match can skip automatically, and it never replaces a known time', async () => {
-  for (const [match, auto] of [[{ source: 'Repeated audio', confirmed: true }, true],
-    [{ source: 'Repeated audio', confirmed: false }, false], [{ source: 'Credit frames' }, false]]) {
+test('a first audio match can skip automatically but never replaces a known time', () => {
+  for (const [source, auto] of [['Repeated audio', true], ['Credit frames', false]]) {
     const { plugin } = load();
     const c = plugin.controller;
     Object.assign(plugin.settings, { si_intro: 'auto', si_countdown: '3' });
     c.info = info;
     c.video = { duration: 200 };
     c.lastResult = { detected: [], ids: {} };
-    c.scanned = [{ type: 'intro', start: 12, end: 40, ...match, inferred: !match.confirmed }];
+    c.scanned = [{ type: 'intro', start: 12, end: 40, source, inferred: true }];
     c.includeScans(info, 200);
     assert.equal(c.buildSpec(c.segments[0], 'intro@12').auto, auto);
     c.lastResult = { detected: [{ type: 'intro', start: 8, end: 30, source: 'Chapter' }], ids: {} };

@@ -3,6 +3,7 @@ package io.github.osamudazai666.skipintro;
 /** Morphe choices for the Media3 player. The order matches the four patch options. */
 public final class SegmentActions {
     static final int INTRO = 0, RECAP = 1, CREDITS = 2, PREVIEW = 3;
+    private static final long UNDO_MS = 5000;
     private static final String[] LABELS = {"Skip Intro", "Skip Recap", "Skip Credits", "Skip Preview"};
     private static volatile String[] modes = {"Button", "Button", "Button", "Button"};
     private final boolean[] handled = new boolean[4];
@@ -34,9 +35,11 @@ public final class SegmentActions {
         return "Button".equals(modes[INTRO]) && "Button".equals(modes[RECAP]);
     }
 
-    boolean automatic(int type, Lookup.Times times) {
+    boolean automatic(int type, Lookup.Times times, long duration) {
         if (handled[type] || !"Auto".equals(modes[type])) return false;
-        return !(type == INTRO && times.matchedIntro || type == CREDITS && times.matchedCredits);
+        boolean audio = type == INTRO && times.matchedIntro || type == CREDITS && times.matchedCredits;
+        // Keep a match manual if playback could end before the viewer can undo it.
+        return !audio || times.target(type) <= duration - UNDO_MS;
     }
 
     void skipped(int type, long position, long target, long duration, long now) {
@@ -53,7 +56,7 @@ public final class SegmentActions {
     long undoAt(long position, long now) {
         long elapsed = now - skippedAt;
         // Accept normal playback after the jump, including fast playback and seek rounding.
-        if (elapsed < 0 || elapsed >= 5000 || position < destination - 500
+        if (elapsed < 0 || elapsed >= UNDO_MS || position < destination - 500
             || position > destination + 500 + 3 * elapsed) clearUndo();
         return before;
     }

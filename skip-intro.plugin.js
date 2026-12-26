@@ -1,7 +1,7 @@
 /**
  * @name Skip Intro
  * @description Skip intros, recaps, credits, previews and sponsor breaks. Scan playback locally or use chapters, Jellyfin, AniSkip and TheIntroDB.
- * @version 0.6.1
+ * @version 0.7.0
  * @author stremio-skip-intro
  * @updateUrl https://raw.githubusercontent.com/lazargugleta/stremio-skip-intro/main/skip-intro.plugin.js
  */
@@ -18,7 +18,8 @@
   // Constants
   // ---------------------------------------------------------------------------
 
-  const VERSION = '0.6.1';
+  const VERSION = '0.7.0';
+  const UNDO_SECONDS = 5;
   const ANISKIP_API = 'https://api.aniskip.com/v2';
   const TIDB_API = 'https://api.theintrodb.org/v4';
   const ANIME_LIST_URL = 'https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json';
@@ -898,6 +899,7 @@
 
   // Fill gaps in the usual timing sources using only the local Stremio service.
   const SCAN_STORE = 'skipintro.scans.v1';
+  const AUDIO_MATCH = 'Repeated audio';
   const SAMPLE_RATE = 8000;
 
   async function pageReadServer(w) {
@@ -1033,7 +1035,7 @@
       const match = await repeatedAudio(print, prior, signal);
       if (signal?.aborted) return null;
       if (!match) continue;
-      // Two earlier episodes with the same range allow an automatic skip. Keep only what both share.
+      // If two episodes agree, limit the skip to their shared range.
       if (best && Math.abs(match.start - best.start) <= 1 && Math.abs(match.end - best.end) <= 1) {
         return { start: Math.max(match.start, best.start), end: Math.min(match.end, best.end), confirmed: true };
       }
@@ -1245,7 +1247,7 @@
       // If the opening continues beyond our window, we don't know its end.
       if (!match || signal.aborted || (type === 'intro' && match.end >= print.length / 30 - .3)) return;
       matched = true;
-      const cue = { type, start: from + match.start, end: from + match.end - .2, source: 'Repeated audio', confirmed: match.confirmed };
+      const cue = { type, start: from + match.start, end: from + match.end - .2, source: AUDIO_MATCH };
       if (quiet) refine(cue);
       found(cue);
     });
@@ -1785,7 +1787,7 @@
     });
     jellyfinSettings(form);
     const scan = document.createElement('details');
-    scan.innerHTML = '<summary>Local scans</summary><p>When timings are missing, Stremio can read extra data from the playing stream. Only short audio fingerprints for up to 16 episodes are kept on this device for 30 days. Estimates always wait for a click.</p>' +
+    scan.innerHTML = '<summary>Local scans</summary><p>Stremio can read extra data from the playing stream. It keeps short audio fingerprints for up to 16 episodes on this device for 30 days. Auto skips repeated audio when there is time to undo. Credits found from images always wait for a click.</p>' +
       '<p aria-live="polite"></p><button type="button">Clear scan history</button>';
     const scanStatus = scan.querySelector('p[aria-live]');
     const showScan = () => { scanStatus.textContent = controller.scanStatus || (asBool(settings.si_scan) ? 'No scan needed yet.' : 'Scanning is off.'); };
@@ -2142,7 +2144,7 @@
         status = await scanPlayback(info, duration, lastResult, job.signal, frames, (s) => {
           if (job.signal.aborted || this.scan !== job || this.info !== info || this.video !== video
               || Math.abs(video.duration - duration) > 2 || readEdits(info, duration).manualOnly) return;
-          this.scanned.push({ ...s, inferred: !s.confirmed });
+          this.scanned.push({ ...s, inferred: true });
           this.includeScans(info, duration);
           refreshEditor();
         }, (s, target) => {
@@ -2211,7 +2213,8 @@
     update() {
       const v = this.video;
       if (this.undo && (!this.canUndo() || document.getElementById('si-options'))) this.clearUndo();
-      if (!v || !this.segments.length || !Number.isFinite(v.duration) || document.getElementById('si-options')) {
+      // A preview starting at the end of an audio match must not displace Undo.
+      if (!v || this.undo?.audio || !this.segments.length || !Number.isFinite(v.duration) || document.getElementById('si-options')) {
         ui.hide();
         return;
       }
@@ -2234,8 +2237,9 @@
         return;
       }
       // Pausing during a countdown cancels the automatic action (button stays).
-      if (v.paused && spec.auto) {
+      if (v.paused && (spec.auto || ui.hasCountdown() && ui.renderedId?.split('#')[0] === id)) {
         this.autoCancelled.add(id);
+        ui.hide();
         return this.update();
       }
       if (spec.instant) {
@@ -2254,7 +2258,10 @@
       if (mode === 'off') return null;
 
       const countdown = Math.max(0, Number(settings.si_countdown) || 0);
-      const canAuto = !seg.inferred && !this.handled.has(id) && !this.autoCancelled.has(id);
+      // Keep visual estimates and audio matches too close to the end manual.
+      const audioAuto = seg.source === AUDIO_MATCH && this.video && !this.video.paused
+        && this.destination(seg) <= this.video.duration - UNDO_SECONDS;
+      const canAuto = (!seg.inferred || audioAuto) && !this.handled.has(id) && !this.autoCancelled.has(id);
       const hasNext = !!(this.info && this.info.hasNext);
 
       // End of the episode: Netflix-style "Watch Credits" / "Skip Credits" + "Next Episode".
@@ -2303,7 +2310,7 @@
       const u = this.undo, v = this.video;
       if (!u || v !== u.video || this.key !== u.key || v.key !== u.file || v.duration !== u.duration) return false;
       const elapsed = (performance.now() - u.at) / 1000;
-      return elapsed < 5 && v.time >= u.target - .5 && v.time <= u.target + .5 + elapsed * 3;
+      return elapsed < UNDO_SECONDS && v.time >= u.target - .5 && v.time <= u.target + .5 + elapsed * 3;
     },
 
     clearUndo() {
@@ -2328,7 +2335,8 @@
       if (!Number.isFinite(from) || from < 0 || !Number.isFinite(target) || target <= from) return;
       v.seek(target);
       if (target <= v.duration - .5) {
-        this.undo = { video: v, key: this.key, file: v.key, duration: v.duration, target, from, at: performance.now() };
+        this.undo = { video: v, key: this.key, file: v.key, duration: v.duration, target, from,
+          audio: seg.source === AUDIO_MATCH, at: performance.now() };
         ui.offerUndo(wasAuto && SKIPPED[seg.type], this.findContainer(), () => this.undoSkip());
       }
       log('skipped', seg.type, 'to', target.toFixed(1), '(' + seg.source + ')');
