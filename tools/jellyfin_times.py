@@ -57,9 +57,22 @@ def provider(item):
         return "tmdb:" + ids["Tmdb"]
 
 
+def normalize_segments(rows, runtime):
+    types = {"Intro", "Outro", "Recap", "Commercial", "Preview"}
+    segments = []
+    ends = {}
+    for row in sorted(rows, key=lambda r: r["StartTicks"]):
+        kind = row["Type"]
+        start = row["StartTicks"] / 1e7
+        end = min(runtime, row["EndTicks"] / 1e7)
+        if kind in types and start >= ends.get(kind, 0) and end - start >= 3:
+            segments.append(dict(type=kind.lower(), start=start, end=end))
+            ends[kind] = end
+    return segments
+
+
 def export(get):
     shows = {show["Id"]: provider(show) for show in items(get, "Series")}
-    types = {"Intro", "Outro", "Recap", "Commercial", "Preview"}
     for item in items(get, "Episode,Movie"):
         runtime = (item.get("RunTimeTicks") or 0) / 1e7
         if runtime <= 0:
@@ -73,16 +86,8 @@ def export(get):
             video = provider(item)
         if not video:
             continue
-        segments = []
-        ends = {}
         data = get("MediaSegments/" + item["Id"])["Items"]
-        for row in sorted(data, key=lambda r: r["StartTicks"]):
-            kind = row["Type"]
-            start = row["StartTicks"] / 1e7
-            end = min(runtime, row["EndTicks"] / 1e7)
-            if kind in types and start >= ends.get(kind, 0) and end - start >= 3:
-                segments.append(dict(type=kind.lower(), start=start, end=end))
-                ends[kind] = end
+        segments = normalize_segments(data, runtime)
         if segments:
             yield dict(id=video, duration=runtime, segments=segments)
 

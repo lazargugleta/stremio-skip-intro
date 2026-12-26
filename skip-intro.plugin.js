@@ -1,7 +1,7 @@
 /**
  * @name Skip Intro
- * @description Skip intros, recaps, credits, previews and sponsor breaks. Edit times in the player or use chapters, Jellyfin imports, AniSkip and TheIntroDB.
- * @version 0.2.0
+ * @description Skip intros, recaps, credits, previews and sponsor breaks. Edit times in the player or use chapters, automatic Jellyfin timings, AniSkip and TheIntroDB.
+ * @version 0.3.0
  * @author stremio-skip-intro
  * @updateUrl https://raw.githubusercontent.com/lazargugleta/stremio-skip-intro/main/skip-intro.plugin.js
  */
@@ -18,7 +18,7 @@
   // Constants
   // ---------------------------------------------------------------------------
 
-  const VERSION = '0.2.0';
+  const VERSION = '0.3.0';
   const ANISKIP_API = 'https://api.aniskip.com/v2';
   const TIDB_API = 'https://api.theintrodb.org/v4';
   const ANIME_LIST_URL = 'https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json';
@@ -100,6 +100,8 @@
 
   const DEFAULTS = Object.fromEntries(SETTINGS_SCHEMA.map((s) => [s.key, s.defaultValue]));
   const settings = { ...DEFAULTS };
+  const PAIR_KEY = 'si_jellyfin_pair';
+  let pairing = ''; // Keep the pairing code out of the settings schema and debug output.
 
   const seApi = () => (typeof StremioEnhancedAPI !== 'undefined' ? StremioEnhancedAPI : null);
   const asBool = (v) => v === true || v === 'true';
@@ -129,7 +131,7 @@
         if (!/regist/i.test(String(e && e.message))) warn('registerSettings failed', e);
       }
     }
-    for (const key of Object.keys(DEFAULTS)) {
+    for (const key of [PAIR_KEY, ...Object.keys(DEFAULTS)]) {
       try {
         let v;
         if (api && typeof api.getSetting === 'function') v = await api.getSetting(key);
@@ -137,7 +139,8 @@
           const raw = localStorage.getItem('skipintro.' + key);
           v = raw === null ? undefined : JSON.parse(raw);
         }
-        if (v !== undefined && v !== null) setSetting(key, v);
+        if (key === PAIR_KEY) pairing = typeof v === 'string' ? v : '';
+        else if (v !== undefined && v !== null) setSetting(key, v);
       } catch (_) { /* keep default */ }
     }
     if (api) {
@@ -858,7 +861,7 @@
         .sort((a, b) => b.votes - a.votes);
       for (const s of found) {
         const same = segs.filter((o) => o.type === s.type);
-        if (!same.length || ((['Chapter', 'Manual', 'Imported'].includes(s.source) || s.votes >= 2) && same.every((o) => s.end <= o.start || s.start >= o.end))) segs.push(s);
+        if (!same.length || ((['Chapter', 'Manual', 'Imported', 'Jellyfin'].includes(s.source) || s.votes >= 2) && same.every((o) => s.end <= o.start || s.start >= o.end))) segs.push(s);
         done.add(s.type);
       }
     }
@@ -882,11 +885,15 @@
     const isAnimeNative = !!(q.kitsu || q.mal || q.anilist);
 
     const imported = libraryTimes(info, duration);
+    const paired = pairing && !readEdits(info, duration).manualOnly;
+    let live = paired ? null : { rows: [], status: pairing ? 'Manual edits only.' : '' };
     const combine = (chapters, online, anime) => {
-      const detected = mergeSegments([chapterSegments(atoms, chapters, duration), imported, ...online], duration);
+      // An old import must not trigger a skip while the current timings are in flight.
+      const library = live ? [live.rows, imported] : [];
+      const detected = mergeSegments([chapterSegments(atoms, chapters, duration), ...library, ...online], duration);
       const automatic = withHints(detected, info.captionHints, duration, anime);
       const segments = applyEdits(automatic, readEdits(info, duration), duration);
-      return { segments, automatic, detected, ids: q, anime, chapters };
+      return { segments, automatic, detected, ids: q, anime, chapters, jellyfin: live?.status };
     };
 
     // TheIntroDB with ids we already have (in parallel with the anime map download).
@@ -897,10 +904,16 @@
 
     const needMap = (useAni && !String(info.videoId).startsWith('local:')) || (useTidb && isAnimeNative);
     const atoms = [];
+    let starts = [];
+    const livePromise = paired ? liveTimings(pairing, info, duration).then((result) => {
+      live = result;
+      if (live.rows.length || imported.length) onLocal?.(combine(starts, [], null));
+    }) : null;
     // An opening can start before the anime list or timestamp service responds.
     const chaptersPromise = (asBool(settings.si_chapters) ? fetchChapters(info.streamUrl, atoms) : Promise.resolve([]))
       .then((chapters) => {
-        if (onLocal && (needMap || (useTidb && tidbParams))) onLocal(combine(chapters, [], null));
+        starts = chapters;
+        if (onLocal && (paired || needMap || (useTidb && tidbParams))) onLocal(combine(chapters, [], null));
         return chapters;
       });
 
@@ -916,7 +929,7 @@
       tidbAnimePromise = fetchTheIntroDB({ tvdb_id: anime.tvdb, season: anime.tvdbSeason, episode: anime.tvdbEpisode }, duration);
     }
 
-    const [ani, tidb, tidbAnime, chapters] = await Promise.all([aniPromise, tidbPromise, tidbAnimePromise, chaptersPromise]);
+    const [ani, tidb, tidbAnime, chapters] = await Promise.all([aniPromise, tidbPromise, tidbAnimePromise, chaptersPromise, livePromise]);
     const online = [ani, alignToChapters(tidb, chapters, duration), alignToChapters(tidbAnime, chapters, duration)];
     return { ...combine(chapters, online, anime), failed: !!(tidb.failed || tidbAnime.failed) };
   }
@@ -1000,19 +1013,74 @@
     });
   }
 
+  function providerIds(info) {
+    // Never translate direct links or anime add-ons with different episode numbering.
+    const parts = /^(tt\d+|tmdb:\d+)(:\d+:\d+)?$/.exec(info.videoId);
+    if (!parts) return [];
+    const ids = [info.videoId];
+    const alternate = parts[1].startsWith('tt') ? 'tmdb:' + info.tmdbId : info.imdbId;
+    if (/^(tt\d+|tmdb:\d+)$/.test(alternate)) ids.push(alternate + (parts[2] || ''));
+    return ids;
+  }
+
+  async function bridgeLookup(link, id) {
+    const url = new URL(link);
+    const privateHost = /^(?:localhost|127\.\d+\.\d+\.\d+|(?:10\.\d+|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d+\.\d+)$/.test(url.hostname);
+    if (link.length > 512 || url.username || url.password || url.search || url.pathname !== '/' ||
+        !(url.protocol === 'https:' || (url.protocol === 'http:' && privateHost)) ||
+        !/^#[a-f0-9]{64}$/.test(url.hash)) throw new Error('Invalid pairing details.');
+
+    // Send an opaque identifier. Never send the key, stream URL or catalog ID.
+    const { subtle } = window.crypto;
+    const bytes = (text) => new TextEncoder().encode(text);
+    const hex = (data) => Array.from(new Uint8Array(data), (b) => b.toString(16).padStart(2, '0')).join('');
+    const key = await subtle.importKey('raw', bytes(url.hash.slice(1)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+    const token = hex(await subtle.sign('HMAC', key, bytes('id:' + id)));
+    const nonce = hex(window.crypto.getRandomValues(new Uint8Array(16)));
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 1800);
+    try {
+      const res = await fetch(url.origin + '/v1/' + token + '/' + nonce, {
+        signal: ctrl.signal, credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
+      });
+      const size = Number(res.headers.get('content-length'));
+      if (!res.ok || !Number.isSafeInteger(size) || size < 1 || size > 65536) throw new Error('Bridge unavailable.');
+      const { proof, payload } = await res.json();
+      if (!/^[0-9a-f]{64}$/.test(proof) || typeof payload !== 'string') throw new Error('Invalid response.');
+      const signature = Uint8Array.from(proof.match(/../g), (pair) => parseInt(pair, 16));
+      if (!await subtle.verify('HMAC', key, signature, bytes('reply:' + token + ':' + nonce + ':' + payload))) {
+        throw new Error('Could not verify timings.');
+      }
+      return JSON.parse(payload);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function liveTimings(link, info, duration) {
+    try {
+      for (const id of providerIds(info)) {
+        const entries = await bridgeLookup(link, id);
+        const matches = entries.filter((e) => Number.isFinite(e.duration) && Math.abs(e.duration - duration) <= 1);
+        if (matches.length > 1) break;
+        if (!matches.length) continue;
+        const rows = parseLibrary([{ ...matches[0], id }])[0].segments.map((s) => ({ ...s, source: 'Jellyfin' }));
+        return { rows, status: 'Matched this video.' };
+      }
+      return { rows: [], status: 'No unique match for this cut.' };
+    } catch (_) {
+      return { rows: [], status: 'Timings unavailable. Other sources still work.' };
+    }
+  }
+
   function libraryTimes(info, duration) {
     try {
       const entries = JSON.parse(localStorage.getItem(LIBRARY_KEY) || '[]');
       const matches = (id) => entries.filter((e) => e.id === id && Math.abs(e.duration - duration) <= 1);
       let candidates = matches(info.videoId);
-      // Jellyfin prefers IMDb. Use only a second ID supplied by the player's metadata.
-      // An anime addon's episode numbers can differ, so never translate those here.
       if (!candidates.length) {
-        const parts = /^(tt\d+|tmdb:\d+)(:\d+:\d+)?$/.exec(info.videoId);
-        if (!parts) return [];
-        const alternate = parts[1].startsWith('tt') ? 'tmdb:' + info.tmdbId : info.imdbId;
-        if (!/^(tt\d+|tmdb:\d+)$/.test(alternate)) return [];
-        candidates = matches(alternate + (parts[2] || ''));
+        const alternate = providerIds(info)[1];
+        if (alternate) candidates = matches(alternate);
       }
       if (candidates.length !== 1) return []; // Avoid guessing between different cuts.
       return parseLibrary(candidates)[0].segments.map((s) => ({ ...s, source: 'Imported' }));
@@ -1080,6 +1148,7 @@
 #si-options summary{cursor:pointer;font-weight:600}
 #si-options .si-row{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap;margin:.65rem 0}
 #si-options .si-row input{width:6.25rem}
+#si-options .si-row input[type=password]{width:auto;flex:1;min-width:9rem;max-width:100%}
 #si-options .si-row small{color:#c1bad4}
 #skipintro-root{position:absolute;right:4.5%;bottom:4.5rem;z-index:2147483000;display:flex;gap:.8em;align-items:center;
   pointer-events:none;opacity:0;transform:translateY(10px);transition:opacity .25s ease,transform .25s ease,bottom .2s ease;
@@ -1250,6 +1319,7 @@
       else delete next.manualOnly;
       save(next);
       manualOnly.checked = !!edits.manualOnly;
+      if (pairing && !manualOnly.checked && current()) controller.load(info, duration);
     };
     box.ontoggle = () => { if (box.open) render(); };
     box.querySelector('button').onclick = () => {
@@ -1270,6 +1340,48 @@
     };
   }
 
+  function jellyfinSettings(form) {
+    const box = document.createElement('details');
+    box.innerHTML = '<summary>Automatic Jellyfin timings</summary>' +
+      '<p>Use a private timing bridge. Never enter a Jellyfin password or API key.</p>' +
+      '<div class="si-row"><input type="password" autocomplete="off" aria-label="Bridge pairing details" placeholder="Paste pairing details" maxlength="512">' +
+      '<button type="button">Connect</button></div><small aria-live="polite"></small>';
+    form.append(box);
+    const input = box.querySelector('input');
+    const button = box.querySelector('button');
+    const status = box.querySelector('small');
+    const render = () => {
+      input.hidden = !!pairing;
+      button.textContent = pairing ? 'Disconnect' : 'Connect';
+      status.textContent = pairing ? 'Connected. ' + (controller.lastResult?.jellyfin || 'Waiting for timings.') : 'Not connected.';
+    };
+    form.closest('dialog').addEventListener('si-times', () => { if (!button.disabled) render(); });
+    render();
+    button.onclick = async () => {
+      const link = pairing ? '' : input.value.trim();
+      if (!pairing && !link) { input.focus(); return; }
+      button.disabled = true;
+      status.textContent = link ? 'Checking connection…' : 'Disconnecting…';
+      try {
+        if (link) await bridgeLookup(link, 'check');
+        if (!box.isConnected) return;
+        await saveSetting(PAIR_KEY, link);
+        pairing = link;
+        input.value = '';
+        controller.lastResult = null;
+        controller.segments = [];
+        button.disabled = false;
+        render();
+        const { info, video } = controller;
+        if (info && Number.isFinite(video?.duration)) controller.load(info, video.duration);
+      } catch (_) {
+        status.textContent = link ? 'Could not connect. Check your pairing details and network access.' : 'Could not disconnect.';
+      } finally {
+        button.disabled = false;
+      }
+    };
+  }
+
   function openSettings() {
     if (document.getElementById('si-options')) return;
     ui.ensure(controller.findContainer());
@@ -1284,6 +1396,7 @@
     dialog.addEventListener('si-times', () => {
       if (!updateEditor?.()) updateEditor = segmentEditor(status);
     });
+    jellyfinSettings(form);
     for (const s of SETTINGS_SCHEMA) {
       if (s.type === 'input') continue; // Do not put API keys in the player.
       const label = document.createElement('label');
@@ -1570,9 +1683,9 @@
       refreshEditor();
       try {
         const result = await resolveSegments(info, duration, (local) => {
-          if (req !== this.reqId || this.lastResult || !local.segments.length) return;
+          if (req !== this.reqId || (this.lastResult && !this.lastResult.partial) || !local.segments.length) return;
           this.segments = local.segments;
-          this.lastResult = local;
+          this.lastResult = { ...local, partial: true };
           refreshEditor();
         });
         if (req !== this.reqId) return;
@@ -1638,6 +1751,8 @@
         spec.instant();
         return;
       }
+      // Rebuild the button and countdown if a later source changes the destination.
+      spec.id += '#' + seg.skipTo;
       ui.show(spec, container);
       ui.setRaised(container ? !/overlayHidden/.test(container.className) : false);
     },

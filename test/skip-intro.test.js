@@ -8,14 +8,15 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../skip-intro.plugin.js'), 'utf8');
 
 /** Loads the plugin with just enough of a browser around it. */
-function load(fetch, library = [], StremioEnhancedAPI) {
+function load(fetch, library = [], StremioEnhancedAPI, edits = {}) {
   const element = () => ({ style: {}, classList: { add() {}, remove() {}, toggle() {} }, append() {}, appendChild() {}, remove() {}, addEventListener() {}, setAttribute() {}, querySelector: () => null });
   const window = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
   const timers = [];
   vm.runInNewContext(source, {
-    window, fetch, StremioEnhancedAPI, AbortController, URLSearchParams, TextDecoder, TextEncoder, performance,
+    window, fetch, StremioEnhancedAPI, AbortController, URL, URLSearchParams, TextDecoder, TextEncoder, performance,
     document: { addEventListener() {}, removeEventListener() {}, createElement: element, getElementById: () => null, querySelector: () => null, head: element(), body: element(), documentElement: element() },
-    location: { hash: '' }, localStorage: { getItem: (key) => key === 'skipintro.library.v1' ? JSON.stringify(library) : null },
+    location: { hash: '' }, localStorage: { getItem: (key) => key === 'skipintro.library.v1' ? JSON.stringify(library) :
+      key.startsWith('skipintro.edits.') ? JSON.stringify(edits) : null },
     console: { log() {}, warn() {}, error() {} }, CustomEvent: class {},
     setTimeout: (run, ms) => timers.push({ run, ms }), clearTimeout() {}, setInterval: () => 0, clearInterval() {}, requestAnimationFrame() {},
   });
@@ -38,6 +39,88 @@ test('Enhanced saves to the same settings store it reads and reports a refused s
   delete api.saveSetting;
   await saveSetting('si_intro', 'auto');
   assert.equal(api.values.si_intro, 'auto');
+});
+
+async function paired(rows, { tamper = false, server = 'http://192.168.1.20:8796', library, edits } = {}) {
+  const crypto = require('node:crypto');
+  const code = 'a'.repeat(64);
+  const mac = (text) => crypto.createHmac('sha256', code).update(text).digest('hex');
+  const seen = [];
+  const { plugin, window } = load(async (url, init) => {
+    seen.push({ url, init });
+    const [, token, nonce] = url.match(/\/v1\/([a-f0-9]{64})\/([a-f0-9]{32})$/);
+    const payload = JSON.stringify(token === mac('id:tt123:1:2') ? rows : []);
+    const proof = mac('reply:' + token + ':' + (tamper ? 'stale' : nonce) + ':' + payload);
+    const body = JSON.stringify({ payload, proof });
+    return new Response(body, { headers: { 'content-length': String(body.length) } });
+  }, library, { getSetting: (key) => key === 'si_jellyfin_pair' ? server + '#' + code : null }, edits);
+  window.crypto = crypto.webcrypto;
+  await new Promise(setImmediate);
+  Object.assign(plugin.settings, { si_tidb: false, si_aniskip: false, si_chapters: false });
+  return { plugin, seen, code };
+}
+
+test('paired playback reads fresh markers, preserves separate ads and sends no plaintext IDs or credentials', async () => {
+  const rows = [{ duration: 90, segments: [{ type: 'intro', start: 0, end: 20 },
+    { type: 'commercial', start: 36, end: 45 }, { type: 'commercial', start: 65, end: 70 }] }];
+  const { plugin, seen, code } = await paired(rows);
+  const info = { videoId: 'tt123:1:2', streamUrl: 'https://private.test/file?ticket=private' };
+  const get = () => plugin._internals.resolveSegments(info, 90.9);
+  const first = await get();
+  assert.equal(first.segments.length, 3);
+  assert.equal(first.segments[0].source, 'Jellyfin');
+  rows[0].segments[0].end = 21;
+  assert.equal((await get()).segments[0].skipTo, 21);
+  assert.equal(seen.length, 2);
+  assert.notEqual(seen[0].url, seen[1].url);
+  assert.equal(seen[0].init.credentials, 'omit');
+  assert.equal(seen[0].init.redirect, 'error');
+  assert.equal(seen[0].init.referrerPolicy, 'no-referrer');
+  for (const secret of [code, info.videoId, 'private.test']) {
+    assert.ok(!JSON.stringify([seen, plugin.settings, plugin.status()]).includes(secret));
+  }
+});
+
+test('a saved import waits for the bridge and remains available as a fallback', async () => {
+  const id = 'tt123:1:2';
+  const item = (end) => ({ id, duration: 90, segments: [{ type: 'intro', start: 0, end }] });
+  const library = [item(40)];
+  for (const tamper of [false, true]) {
+    const { plugin } = await paired([item(20)], { library, tamper });
+    const early = [];
+    const result = await plugin._internals.resolveSegments({ videoId: id }, 90,
+      (local) => early.push(...local.segments.map((s) => s.skipTo)));
+    const target = tamper ? 40 : 20;
+    assert.deepEqual(early, [target]);
+    assert.equal(result.segments[0].skipTo, target);
+  }
+  const { plugin, seen } = await paired([item(20)], { library, edits: { manualOnly: true } });
+  assert.equal((await plugin._internals.resolveSegments({ videoId: id }, 90)).segments.length, 0);
+  assert.equal(seen.length, 0);
+});
+
+test('live lookups reject an incorrect runtime, duplicate cuts, stale proofs and invalid ranges', async () => {
+  const row = { duration: 90, segments: [{ type: 'intro', start: 0, end: 20 }] };
+  for (const [rows, duration, tamper] of [[[row], 92], [[row, row], 90], [[row], 90, true],
+    [[{ ...row, segments: [{ type: 'intro', start: -1, end: 10 }] }], 90]]) {
+    const { plugin } = await paired(rows, { tamper });
+    assert.equal((await plugin._internals.resolveSegments({ videoId: 'tt123:1:2' }, duration)).segments.length, 0);
+  }
+});
+
+test('the live bridge uses trusted alternate IDs and ignores direct links and disallowed URLs', async () => {
+  const rows = [{ duration: 90, segments: [{ type: 'intro', start: 0, end: 20 }] }];
+  const { plugin, seen } = await paired(rows);
+  await plugin._internals.resolveSegments({ videoId: 'local:abcd' }, 90);
+  assert.equal(seen.length, 0);
+  const info = { videoId: 'tmdb:99:1:2', imdbId: 'tt123' };
+  assert.equal((await plugin._internals.resolveSegments(info, 90)).segments.length, 1);
+  assert.equal(seen.length, 2);
+  for (const server of ['http://example.test', 'http://169.254.169.254', 'https://user:pw@example.test', 'file:///local']) {
+    const test = await paired(rows, { server });
+    await test.plugin._internals.resolveSegments(info, 90);
+    assert.equal(test.seen.length, 0);
+  }
 });
 
 test('a direct stream has a stable edit key without revealing its URL', async () => {

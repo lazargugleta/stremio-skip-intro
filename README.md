@@ -2,7 +2,7 @@
 
 **[Install this community fork](https://lazargugleta.github.io/stremio-skip-intro/)** · [Original project](https://github.com/OsamuDazai666/stremio-skip-intro)
 
-Desktop **0.2.0** adds [in-player timing controls and Jellyfin imports](#skip-settings-and-jellyfin-times), named chapters, and an optional [local file scanner](#detect-repeated-segments-in-local-files). Android **0.1.1** includes the phone timing fixes. The timing editor and library tools are for desktop.
+Desktop **0.3.0** can [use Jellyfin timings automatically](#automatic-jellyfin-timings) when you play a video. It also has [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). Android **0.1.1** includes the phone timing fixes. The timing editor and library tools are for desktop.
 
 The desktop installers share the original install location. Run this fork’s installer to switch updates to this repository. Use only one version at a time.
 
@@ -18,7 +18,7 @@ A regular Stremio addon can't do this, because addons have no access to the play
 
 ## Skip settings and Jellyfin times
 
-The controls and local analysis tools draw on [Intro Skipper for Jellyfin](https://github.com/intro-skipper/intro-skipper). The desktop plugin works without Jellyfin. For a library scan, run one of the tools below and import its results. The plugin does not monitor your media folders or run Jellyfin server tasks.
+The controls and local analysis tools draw on [Intro Skipper for Jellyfin](https://github.com/intro-skipper/intro-skipper). The desktop plugin works without Jellyfin. If you already use Intro Skipper, [pair the player once](#automatic-jellyfin-timings) to pick up results without importing files.
 
 On desktop, select the double arrow in the player bar to open **Skip settings**. Choose a mode for each type, including sponsor breaks. Change the first episode rule, countdown, button timeout, offsets or preview behavior. Named Matroska chapters can work without a timestamp service.
 
@@ -28,7 +28,28 @@ Select **Only use my edits for this video** to hide all automatic and imported r
 
 Two optional detection settings start off. **Find recaps and previews in subtitle files** reads SRT, WebVTT, ASS or SSA files added while the episode is playing. A “Previously on” cue needs an intro or opening theme marker to identify where the recap ends. A “Next time on” cue must be near the end. Subtitle text stays in the player. **Treat short anime tails as previews** estimates a preview if 10–60 seconds remain after the credits of a mapped anime episode. Leave this off to protect post-credit scenes. Disable **Skip the preview with credits** to keep separate buttons.
 
-To reuse Intro Skipper results, run this command from a clone with Python 3.10 or later. Replace the URL with your Jellyfin HTTPS address, or use `http://127.0.0.1:8096` on the server. Enter the token at the hidden prompt. Keep it out of the browser and command line.
+### Automatic Jellyfin timings
+
+Jellyfin scans its own library. Enable automatic analysis and media segment updates in Intro Skipper. Once it publishes times, Stremio reads them at playback and on **Rescan**. It does not send video files to the server or scan streams outside the library.
+
+1. On the Jellyfin server, use Python 3.10 or later and a clone of this repository. The bridge reads the Jellyfin 12 SQLite schema. Run it as an unprivileged user with read access to the local `jellyfin.db`, `-wal` and `-shm` files. For Docker use the host path of the mounted data directory.
+2. Create a private timing key once. Replace the database path and example addresses below. Bind to the server's private IPv4 address and allow the player's address. Repeat `--allow` for each trusted device. Keep the bridge running, for example as a system service.
+
+   ```sh
+   (umask 077 && set -C && python3 -c "import secrets; print(secrets.token_hex(32))" > timing.key)
+   python3 tools/jellyfin_bridge.py /path/to/jellyfin.db --key-file timing.key \
+     --bind 192.168.1.20 --allow 192.168.1.30
+   ```
+
+3. During playback open **Skip settings → Automatic Jellyfin timings**. Paste `http://192.168.1.20:8796#<code>` with the server's address and the contents of `timing.key` in place of `<code>`. Choose **Connect**. Allow local network access if prompted. **Disconnect** removes the pairing from this player.
+
+Use a trusted private network. Keep the port off the internet. The player stores the pairing details locally. It sends a keyed identifier and verifies each signed reply. HTTP does not encrypt the timing data. Never use a Jellyfin password or API key for pairing.
+
+A match needs an IMDb or TMDB ID, the same season and episode for a series, and a single runtime within one second. Different edits can have the same length. If the server is offline or no cut matches, other sources still work. Manual edits take priority, then named chapters, live Jellyfin times, saved imports and online sources.
+
+### Optional file import
+
+For an offline copy, run this command from a clone with Python 3.10 or later. Replace the URL with your Jellyfin HTTPS address, or use `http://127.0.0.1:8096` on the server. Enter the token at the hidden prompt. Keep it out of the browser and command line.
 
 ```sh
 python tools/jellyfin_times.py https://jellyfin.example.org
@@ -38,7 +59,7 @@ Select **Edit skip times → Import timings** and choose `jellyfin-times.json`. 
 
 - For a single video, import its Jellyfin `/MediaSegments/{itemId}` JSON response while playing the same cut. This response has no runtime for the plugin to check.
 - A library import needs a matching video ID and runtime within one second. If Stremio supplies both IMDb and TMDB IDs, the player can also match the other ID for the same movie or season and episode. A different release of the same length can still have different cuts. Check the times before enabling automatic skipping.
-- Local corrections take priority, followed by named chapters, imports and online results. **Clear imports** keeps manual edits. **Export video** saves marker times before playback offsets, so an import applies your offsets only once. Each import is limited to 3 MB.
+- **Clear imports** keeps manual edits and the server pairing. **Export video** saves marker times before playback offsets, so an import applies your offsets only once. Each import is limited to 3 MB.
 
 ## Detect repeated segments in local files
 
@@ -259,6 +280,7 @@ On desktop, select the double arrow in the player bar. In Stremio Enhanced you c
 |---|---|
 | Local edits | The selected video and runtime on this device |
 | Named Matroska chapters | Intros, recaps, credits, previews and sponsor breaks |
+| [Automatic Jellyfin timings](#automatic-jellyfin-timings) | Published media segments for the matching episode or movie |
 | Imported JSON | Jellyfin media segments, local scan results or a previous video export |
 | [AniSkip](https://api.aniskip.com) | Anime openings, endings and recaps (crowd-sourced, keyed by MyAnimeList id) |
 | [TheIntroDB](https://theintrodb.org) | Intros, recaps, credits and previews for TV, movies and anime |
