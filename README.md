@@ -48,6 +48,10 @@ The scanner checks named chapters and compares audio within each season. It need
 
 Use `--language jpn` to prefer a Japanese track, `--specials` to include season zero, or `--no-audio` to skip fingerprinting. Use `--movie` with one movie file for chapter detection. Run `--help` for duration and window limits. The optional private cache contains file paths and fingerprints. Reuse it with a new output path (`-o new-times.json`) to scan only changed files, or add `--rescan` to rebuild. Keep a separate cache for each series.
 
+### Chapter names in your library
+
+Use `--chapter "intro=Vorspann" --chapter "outro=Abspann|Schlussmusik"` to recognize other chapter names. Each rule matches a whole title with a case-insensitive Python regular expression. The scanner tries your rules in order before the built-in names. Choose `intro`, `outro`, `recap`, `preview` or `commercial`. Duration checks still apply.
+
 ### Credits with a scene in the middle
 
 ```sh

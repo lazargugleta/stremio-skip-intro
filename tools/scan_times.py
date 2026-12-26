@@ -30,13 +30,27 @@ def probe(path):
                           "chapter=start_time,end_time:chapter_tags=title", "-of", "json", str(path)).stdout)
 
 
-def chapters(metadata, duration):
+def chapter_pattern(value):
+    kind, _, pattern = value.partition("=")
+    if kind not in TITLES or not pattern:
+        raise argparse.ArgumentTypeError("Use TYPE=PATTERN with intro, outro, recap, preview or commercial.")
+    try:
+        if re.fullmatch(pattern, "", re.I):
+            raise argparse.ArgumentTypeError("The pattern must not match an empty title.")
+    except re.error as e:
+        raise argparse.ArgumentTypeError(str(e)) from e
+    return kind, pattern
+
+
+def chapters(metadata, duration, custom=()):
+    patterns = [*custom, *TITLES.items()]
     for chapter in metadata.get("chapters", []):
         title = re.sub(r"^\[SponsorBlock\]\s*", "", chapter.get("tags", {}).get("title", "").strip(), flags=re.I)
         start, end = float(chapter["start_time"]), min(duration, float(chapter["end_time"]))
-        for kind, pattern in TITLES.items():
+        for kind, pattern in patterns:
             if re.fullmatch(pattern, title, re.I) and 0 <= start and 3 <= end - start <= (900 if kind == "outro" else 180):
                 yield dict(type=kind, start=start, end=end)
+                break
 
 
 def audio_window(path, track, start, length):
@@ -191,7 +205,7 @@ def analyze(path, args):
     duration = float(meta["format"]["duration"])
     if not 0 < duration < 86400:
         raise ValueError("Expected a finite video under 24 hours.")
-    rows = list(chapters(meta, duration))
+    rows = list(chapters(meta, duration, args.chapter))
     edges = [0, duration] + [float(c["start_time"]) for c in meta.get("chapters", [])]
     if args.keyframes:
         keys = run("ffprobe", "-v", "error", "-protocol_whitelist", "file", "-select_streams", "v:0",
@@ -277,7 +291,7 @@ def scan(args):
         key = json.dumps([str(path.resolve()), stat.st_size, stat.st_mtime_ns, args.language,
                           args.movie, args.no_audio, args.percent, args.max_intro, args.max_credits, args.minimum,
                           args.visual, args.movie_credits, args.black_only, args.keyframes,
-                          args.captions, args.black_frames, sub_time])
+                          args.captions, args.black_frames, sub_time, args.chapter])
         data = cache.get(key)
         if data is None:
             print("Analyzing", video, file=sys.stderr)
@@ -311,6 +325,8 @@ def main():
     parser.add_argument("--specials", action="store_true", help="Include season zero")
     parser.add_argument("--no-audio", action="store_true", help="Skip Chromaprint")
     parser.add_argument("--language", default="eng", help="Preferred audio track language")
+    parser.add_argument("--chapter", type=chapter_pattern, action="append", default=[], metavar="TYPE=PATTERN",
+                        help="Match a chapter title with a case-insensitive regular expression. Repeat for more rules.")
     parser.add_argument("--percent", type=int, default=25)
     parser.add_argument("--minimum", type=int, default=15)
     parser.add_argument("--max-intro", type=int, default=120)
