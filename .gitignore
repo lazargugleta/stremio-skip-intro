@@ -6,3 +6,4 @@ __pycache__/
 jellyfin-times.json
 skip-times.json
 skip-cache.json
+timing.key
