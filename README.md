@@ -33,7 +33,7 @@ python tools/jellyfin_times.py https://jellyfin.example.org
 Select **Edit skip times → Import timings** and choose `jellyfin-times.json`. The tool reads Jellyfin's library and published media segments. It exports only provider IDs, episode numbers, runtimes and skip times. The file can reveal what is in your library. Keep it private. Choose a new output file with `-o` on the next run.
 
 - For a single video, import its Jellyfin `/MediaSegments/{itemId}` JSON response while playing the same cut. This response has no runtime for the plugin to check.
-- A library import needs a matching IMDb or TMDB ID and runtime within one second. A different release of the same length can still have different cuts. Check the times before enabling automatic skipping.
+- A library import needs a matching video ID and runtime within one second. If Stremio supplies both IMDb and TMDB IDs, the player can also match the other ID for the same movie or season and episode. A different release of the same length can still have different cuts. Check the times before enabling automatic skipping.
 - Local corrections take priority, followed by named chapters, imports and online results. **Clear imports** keeps manual edits. **Export video** saves marker times before playback offsets, so an import applies your offsets only once. Each import is limited to 3 MB.
 
 ## Detect repeated segments in local files

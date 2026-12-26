@@ -8,14 +8,15 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../skip-intro.plugin.js'), 'utf8');
 
 /** Loads the plugin with just enough of a browser around it. */
-function load(fetch) {
+function load(fetch, library = []) {
   const element = () => ({ style: {}, classList: { add() {}, remove() {}, toggle() {} }, append() {}, appendChild() {}, remove() {}, addEventListener() {}, setAttribute() {}, querySelector: () => null });
   const window = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
   const timers = [];
   vm.runInNewContext(source, {
     window, fetch, AbortController, URLSearchParams, TextDecoder, TextEncoder, performance,
     document: { addEventListener() {}, removeEventListener() {}, createElement: element, getElementById: () => null, querySelector: () => null, head: element(), body: element(), documentElement: element() },
-    location: { hash: '' }, localStorage: { getItem: () => null }, console: { log() {}, warn() {}, error() {} }, CustomEvent: class {},
+    location: { hash: '' }, localStorage: { getItem: (key) => key === 'skipintro.library.v1' ? JSON.stringify(library) : null },
+    console: { log() {}, warn() {}, error() {} }, CustomEvent: class {},
     setTimeout: (run, ms) => timers.push({ run, ms }), clearTimeout() {}, setInterval: () => 0, clearInterval() {}, requestAnimationFrame() {},
   });
   return { plugin: window.SkipIntro, timers, window };
@@ -295,6 +296,21 @@ test('round trips apply a playback offset once and leave source metadata behind'
   const file = parseLibrary([{ id: 'tt1', duration: 150, segments: editedSegments(detected, {}, 150) }]);
   assert.deepEqual(plain(file[0].segments), [{ type: 'intro', start: 0, end: 30 }]);
   assert.equal(applyEdits(file[0].segments, {}, 150)[0].skipTo, 35);
+});
+test('library matches use a known alternate ID without mixing episodes, runtimes or anime numbering', () => {
+  const item = (id, end) => ({ id, duration: 200, segments: [{ type: 'intro', start: 0, end }] });
+  const library = [item('tt123:1:2', 20), item('tmdb:321', 30)];
+  const { libraryTimes } = load(null, library).plugin._internals;
+  const episode = { videoId: 'tmdb:123:1:2', imdbId: 'tt123' };
+  assert.equal(libraryTimes(episode, 200)[0].end, 20);
+  assert.equal(libraryTimes({ videoId: 'tt321', tmdbId: 321 }, 200)[0].end, 30);
+  assert.equal(libraryTimes({ ...episode, videoId: 'tmdb:123:1:3' }, 200).length, 0);
+  assert.equal(libraryTimes({ ...episode, videoId: 'kitsu:123:1:2' }, 200).length, 0);
+  assert.equal(libraryTimes(episode, 202).length, 0);
+  library.push(item('tmdb:123:1:2', 40));
+  assert.equal(libraryTimes(episode, 200)[0].end, 40);
+  library.push(item('tmdb:123:1:2', 42));
+  assert.equal(libraryTimes(episode, 200).length, 0);
 });
 test('imports preserve separate ads and manual suppression still has priority', () => {
   const { mergeSegments, applyEdits } = load().plugin._internals;

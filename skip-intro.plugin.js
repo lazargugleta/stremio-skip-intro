@@ -871,7 +871,7 @@
     const useTidb = asBool(settings.si_tidb);
     const isAnimeNative = !!(q.kitsu || q.mal || q.anilist);
 
-    const imported = libraryTimes(info.videoId, duration);
+    const imported = libraryTimes(info, duration);
     const combine = (chapters, online, anime) => {
       const detected = mergeSegments([chapterSegments(atoms, chapters, duration), imported, ...online], duration);
       const automatic = withHints(detected, info.captionHints, duration, anime);
@@ -990,10 +990,20 @@
     });
   }
 
-  function libraryTimes(id, duration) {
+  function libraryTimes(info, duration) {
     try {
       const entries = JSON.parse(localStorage.getItem(LIBRARY_KEY) || '[]');
-      const candidates = entries.filter((e) => e.id === id && Math.abs(e.duration - duration) <= 1);
+      const matches = (id) => entries.filter((e) => e.id === id && Math.abs(e.duration - duration) <= 1);
+      let candidates = matches(info.videoId);
+      // Jellyfin prefers IMDb. Use only a second ID supplied by the player's metadata.
+      // An anime addon's episode numbers can differ, so never translate those here.
+      if (!candidates.length) {
+        const parts = /^(tt\d+|tmdb:\d+)(:\d+:\d+)?$/.exec(info.videoId);
+        if (!parts) return [];
+        const alternate = parts[1].startsWith('tt') ? 'tmdb:' + info.tmdbId : info.imdbId;
+        if (!/^(tt\d+|tmdb:\d+)$/.test(alternate)) return [];
+        candidates = matches(alternate + (parts[2] || ''));
+      }
       if (candidates.length !== 1) return []; // Avoid guessing between different cuts.
       return parseLibrary(candidates)[0].segments.map((s) => ({ ...s, source: 'Imported' }));
     } catch (_) { return []; }
