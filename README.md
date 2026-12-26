@@ -2,7 +2,7 @@
 
 **[Try the demo and install](https://stremio-skip-intro.vercel.app/)** · [Install on Android](https://stremio-skip-intro.vercel.app/#android) · [GitHub Pages mirror](https://lazargugleta.github.io/stremio-skip-intro/) · [Original project](https://github.com/OsamuDazai666/stremio-skip-intro)
 
-Desktop **0.6.1** [scans playback automatically](#automatic-playback-scans), including videos outside Jellyfin. It can [use Jellyfin timings automatically](#automatic-jellyfin-timings) or use [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). [Android **0.3.0**](https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.3.0) supports 2.3.2 and 2.6.1 phone APKs, reads chapter labels in 12 languages and compares episode audio on the phone. The timing editor and library tools are for desktop.
+Desktop **0.6.1** [scans playback automatically](#automatic-playback-scans), including videos outside Jellyfin. It can [use Jellyfin timings automatically](#automatic-jellyfin-timings) or use [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). [Android **0.3.1**](https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.3.1) supports 2.3.2 and 2.6.1 phone APKs, reads chapter labels in 12 languages and compares episode audio on the phone. The timing editor and library tools are for desktop.
 
 The desktop installers share the original install location. Run this fork’s installer to switch updates to this repository. Use only one version at a time.
 
@@ -253,7 +253,7 @@ The bundled libraries in `linux/` were built on Ubuntu 22.04 with `bash linux/bu
 
 Choose the options in **Skip Intro** before patching. After an update, refresh the source in Morphe and patch the original APK again with the same signing key.
 
-For **Stremio 2.3.2**, set the action for **Intro**, **Recap**, **Credits** and **Preview** separately. **Button** is the default. **Auto** skips a known segment once while the video plays. If you go back, the button is available without a second automatic jump. **Off** hides that type. An audio match always requires a tap, even in Auto mode. These controls do not change the native 2.6.1 actions.
+For **Stremio 2.3.2**, set the action for **Intro**, **Recap**, **Credits** and **Preview** separately. **Button** is the default. **Auto** skips a known segment once while the video plays. If you go back, the button is available without a second automatic jump. **Off** hides that type. An audio match requires a tap until two earlier episodes confirm the same start and end. **Auto** then skips it from patch 0.3.1. These controls do not change the native 2.6.1 actions.
 
 Both audio options are on by default.
 
