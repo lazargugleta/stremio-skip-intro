@@ -1,7 +1,7 @@
 /**
  * @name Skip Intro
  * @description Skip intros, recaps, credits, previews and sponsor breaks. Scan playback locally or use chapters, Jellyfin, AniSkip and TheIntroDB.
- * @version 0.4.1
+ * @version 0.5.0
  * @author stremio-skip-intro
  * @updateUrl https://raw.githubusercontent.com/lazargugleta/stremio-skip-intro/main/skip-intro.plugin.js
  */
@@ -18,7 +18,7 @@
   // Constants
   // ---------------------------------------------------------------------------
 
-  const VERSION = '0.4.1';
+  const VERSION = '0.5.0';
   const ANISKIP_API = 'https://api.aniskip.com/v2';
   const TIDB_API = 'https://api.theintrodb.org/v4';
   const ANIME_LIST_URL = 'https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json';
@@ -75,6 +75,7 @@
     { key: 'si_preview', type: 'select', label: 'Next-episode previews', description: 'Shows a "Skip Preview" button for post-credit previews.', defaultValue: 'button', options: MODE_OPTIONS },
     { key: 'si_commercial', type: 'select', label: 'Commercials and sponsors', defaultValue: 'button', options: MODE_OPTIONS },
     { key: 'si_scan', type: 'toggle', label: 'Scan playback on this device', description: 'Use the local Stremio service to compare opening and ending audio and look for credits. Uses extra data.', defaultValue: true },
+    { key: 'si_quiet', type: 'toggle', label: 'Land on a quiet pause', description: 'During local scans, move a skip back up to two seconds to avoid cutting the next line.', defaultValue: true },
     { key: 'si_chapters', type: 'toggle', label: 'Read chapters from the video', defaultValue: true },
     { key: 'si_captions', type: 'toggle', label: 'Find recaps and previews in subtitle files', defaultValue: false },
     { key: 'si_anime_tail', type: 'toggle', label: 'Treat short anime tails as previews', defaultValue: false },
@@ -951,7 +952,7 @@
         fast += (s - samples[n - 1]) ** 2;
         slow += (s - samples[n - 4]) ** 2;
       }
-      if (energy < stride * 1e-6) continue;
+      if (!(energy >= stride * 1e-6)) continue;
       out[j] = Math.min(255, Math.round(64 * Math.sqrt(fast / energy)));
       out[j + 1] = Math.min(255, Math.round(64 * Math.sqrt(slow / energy)));
       out[j + 2] = Math.max(1, Math.round(64 + 10 * Math.log10(energy / stride)));
@@ -1052,7 +1053,30 @@
     return (time + Math.max(0, skip)) / scale;
   }
 
-  async function scanAudio(server, url, duration, types, read, signal, accept) {
+  // Find a sustained pause near a skip destination. Leave a little silence before the
+  // next sound. A missing audio fragment (NaN) is never evidence of a pause.
+  function quietEnd(samples, from, end) {
+    const frame = SAMPLE_RATE / 50; // 20 ms
+    let run = 0, nearest = end;
+    const first = Math.max(0, Math.floor((end - from - 2.5) * 50));
+    const stop = Math.min(Math.floor(samples.length / frame), Math.ceil((end - from + .6) * 50));
+    for (let i = first; i < stop; i++) {
+      let power = 0;
+      for (let j = i * frame; j < (i + 1) * frame; j++) power += samples[j] ** 2;
+      if (!Number.isFinite(power)) return end;
+      if (power <= frame * 1e-5) { // -50 dBFS
+        run++;
+      } else {
+        // At least 340 ms of quiet. Move back at most two seconds, never past more dialogue.
+        const pause = from + i / 50;
+        if (run >= 17 && pause - run / 50 <= end && pause >= end - 1.88) nearest = Math.min(end, pause - .12);
+        run = 0;
+      }
+    }
+    return run >= 17 && from + (stop - run) / 50 <= end ? end : nearest;
+  }
+
+  async function scanAudio(server, url, duration, windows, quiet, read, signal, accept) {
     const session = server + '/hlsv2/ssi' + Math.random().toString(36).slice(2);
     const query = '?' + new URLSearchParams({ mediaURL: url, videoCodecs: 'h264', audioCodecs: 'aac', maxAudioChannels: '8' });
     const get = (path, limit) => read(session + '/audio0' + path + query, limit);
@@ -1070,12 +1094,12 @@
       if (!pieces.length || Math.abs(time - duration) > 3) throw new Error('Different runtime');
       const init = await get('/init.mp4', 128 * 1024);
       const decoder = new OfflineAudioContext(1, 1, SAMPLE_RATE);
-      for (const type of types) {
-        const opening = type === 'intro';
-        const length = Math.min(duration / 2, opening ? 180 : 120);
-        const from = opening ? 0 : duration - length;
-        const samples = new Float32Array(Math.round(length * SAMPLE_RATE));
-        const wanted = pieces.filter((p) => p.end > from && p.start < from + length);
+      for (const range of windows) {
+        const { from, to } = range;
+        const size = Math.round((to - from) * SAMPLE_RATE);
+        const samples = range.type ? new Float32Array(size).fill(NaN) : null;
+        const levels = quiet ? new Float32Array(size).fill(NaN) : null;
+        const wanted = pieces.filter((p) => p.end > from && p.start < to);
         if (wanted.length > 42) throw new Error('Too many pieces');
         for (let i = 0; i < wanted.length; i += 6) {
           const parts = [];
@@ -1084,13 +1108,17 @@
           const audio = await decoder.decodeAudioData(await new Blob([init, ...parts]).arrayBuffer());
           if (signal.aborted) return;
           const at = Math.round((start - from) * SAMPLE_RATE);
-          for (let c = 0; c < Math.min(audio.numberOfChannels, 2); c++) {
+          for (let c = 0; c < (quiet ? audio.numberOfChannels : Math.min(audio.numberOfChannels, 2)); c++) {
             const channel = audio.getChannelData(c);
-            const end = Math.min(channel.length, samples.length - at);
-            for (let j = Math.max(0, -at); j < end; j++) samples[at + j] += channel[j];
+            const end = Math.min(channel.length, size - at);
+            for (let j = Math.max(0, -at); j < end; j++) {
+              if (samples && c < 2) samples[at + j] = c ? samples[at + j] + channel[j] : channel[j];
+              // Check every channel. Opposite phases can cancel in a mix and dialogue may be in the center.
+              if (levels) levels[at + j] = c ? Math.max(levels[at + j], Math.abs(channel[j])) : Math.abs(channel[j]);
+            }
           }
         }
-        await accept(type, audioPrint(samples), from);
+        await accept(range, samples, levels);
       }
     } finally {
       fetch(session + '/destroy', { credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' }).catch(() => {});
@@ -1147,7 +1175,7 @@
     return count >= 3 ? { type: 'outro', start, end, source: 'Credit frames' } : null;
   }
 
-  async function scanPlayback(info, duration, result, signal, frames, found) {
+  async function scanPlayback(info, duration, result, signal, frames, found, adjust) {
     const { ids } = result;
     const edits = readEdits(info, duration);
     if (!asBool(settings.si_scan) || edits.manualOnly || duration < 60 || !Number.isFinite(duration)
@@ -1157,7 +1185,14 @@
     const missing = (type) => settings['si_' + type] !== 'off' && !Object.hasOwn(edits, type)
       && !result.automatic?.some((s) => s.type === type);
     const types = ['intro', 'outro'].filter(missing);
-    if (!types.length || (frames ? !types.includes('outro') : !ids.isSeries)) return '';
+    const quiet = asBool(settings.si_quiet);
+    // Do not move manual, imported or paired timestamps. Never override a user offset.
+    const cues = quiet && !frames ? (result.automatic || []).filter((s) =>
+      ['Chapter', 'AniSkip', 'TheIntroDB', 'Subtitles'].includes(s.source) && s.end < duration - 3
+      && settings['si_' + s.type] !== 'off' && !Object.hasOwn(edits, s.type)
+      && !Number(settings['si_' + s.type + '_start']) && !Number(settings['si_' + s.type + '_end'])
+      && s.skipTo === s.end).slice(0, 3) : [];
+    if (frames ? !types.includes('outro') : !cues.length && (!types.length || !ids.isSeries)) return '';
     const server = localServer(await inPage(pageReadServer));
     if (!server || signal.aborted) return 'Scanning needs a local Stremio service.';
     let remaining = 12 * 1024 * 1024;
@@ -1175,23 +1210,43 @@
       if (credits && !signal.aborted) found(credits);
       return credits ? 'Found credits in the video.' : 'No clear credits found.';
     }
-    let learned = false, matched = false;
-    const group = await scanGroup(ids, info);
-    if (group && typeof OfflineAudioContext !== 'undefined' && !signal.aborted) {
-      try {
-        await scanAudio(server, info.streamUrl, duration, types, read, signal, async (type, print, from) => {
-          if (signal.aborted) return;
-          const match = await rememberAudio(group, ids.episode, type, print, signal);
-          learned = true;
-          // If the opening continues beyond our window, we don't know its end.
-          if (!match || (type === 'intro' && match.end >= print.length / 30 - .3)) return;
-          matched = true;
-          found({ type, start: from + match.start, end: from + match.end - .2, source: 'Repeated audio' });
-        });
-      } catch (_) { /* Keep the chapter, catalog and frame fallbacks. */ }
+    const group = types.length ? await scanGroup(ids, info) : null;
+    const windows = group ? types.map((type) => type === 'intro'
+      ? { type, from: 0, to: Math.min(duration / 2, 180), cues: [] }
+      : { type, from: Math.max(duration / 2, duration - 120), to: duration, cues: [] }) : [];
+    // Reuse decoded samples when possible. Otherwise read only the pieces around the marker.
+    for (const cue of cues) {
+      const from = cue.end - 2.5, to = cue.end + .6;
+      const range = windows.find((r) => r.from <= from && r.to >= to);
+      if (range) range.cues.push(cue);
+      else windows.push({ from, to, cues: [cue] });
     }
-    return matched ? 'Local scan found a match.' : learned ? 'Saved a local fingerprint. Play another episode to compare.' :
-      'Local scan unavailable for this stream.';
+    if (!windows.length || typeof OfflineAudioContext === 'undefined' || signal.aborted) return '';
+    let learned = false, matched = false, adjusted = false;
+    await scanAudio(server, info.streamUrl, duration, windows, quiet, read, signal, async ({ type, from, cues }, samples, levels) => {
+      if (signal.aborted) return;
+      const refine = (s) => {
+        const target = quietEnd(levels, from, s.end);
+        if (target >= s.start + MIN_SEGMENT_S && target < s.end - .01) {
+          adjust(s, target);
+          adjusted = true;
+        }
+      };
+      for (const cue of cues) refine(cue);
+      if (!type) return;
+      const print = audioPrint(samples);
+      const match = await rememberAudio(group, ids.episode, type, print, signal);
+      learned = true;
+      // If the opening continues beyond our window, we don't know its end.
+      if (!match || signal.aborted || (type === 'intro' && match.end >= print.length / 30 - .3)) return;
+      matched = true;
+      const cue = { type, start: from + match.start, end: from + match.end - .2, source: 'Repeated audio' };
+      if (quiet) refine(cue);
+      found(cue);
+    });
+    if (adjusted) return 'Found a quiet pause near a skip time.';
+    if (matched) return 'Local scan found a match.';
+    return learned ? 'Saved a local fingerprint. Play another episode to compare.' : 'Kept the original skip times.';
   }
 
   async function resolveSegments(info, duration, onLocal) {
@@ -1911,6 +1966,8 @@
   const SKIPPED = { intro: 'Intro skipped', recap: 'Recap skipped', outro: 'Credits skipped', preview: 'Preview skipped', commercial: 'Ad skipped' };
   const MODE_KEY = { intro: 'si_intro', recap: 'si_recap', outro: 'si_outro', preview: 'si_preview', commercial: 'si_commercial' };
 
+  const cueKey = (s) => [s.source, s.type, s.start, s.end].join('/');
+
   const controller = {
     video: null, // current player (see createHtmlPlayer / mpvPlayer)
     key: null,
@@ -1922,6 +1979,7 @@
     scan: null,
     scanStatus: '',
     scanned: [],
+    quietEnds: new Map(),
     checkedCredits: false,
     lastInfoPoll: 0,
     infoPolling: false,
@@ -2029,6 +2087,7 @@
       this.scan?.abort();
       this.scan = null;
       this.scanned = [];
+      this.quietEnds.clear();
       this.checkedCredits = false;
       this.scanStatus = '';
     },
@@ -2049,7 +2108,7 @@
       const job = this.scan = new AbortController();
       const timer = setTimeout(() => job.abort(), frames ? 25000 : 60000);
       const previous = this.scanStatus;
-      this.scanStatus = frames ? 'Looking for credits…' : 'Comparing episodes…';
+      this.scanStatus = frames ? 'Looking for credits…' : 'Checking the audio…';
       refreshEditor();
       let status = '';
       try {
@@ -2059,6 +2118,8 @@
           this.scanned.push({ ...s, inferred: true });
           this.includeScans(info, duration);
           refreshEditor();
+        }, (s, target) => {
+          if (this.scan === job && !job.signal.aborted) this.quietEnds.set(cueKey(s), target);
         });
       } catch (_) {
         status = 'Local scan unavailable for this stream.';
@@ -2108,11 +2169,15 @@
       return settings[MODE_KEY[s.type]] || 'off';
     },
 
+    destination(s) {
+      return s.skipTo === s.end ? this.quietEnds.get(cueKey(s)) ?? s.skipTo : s.skipTo;
+    },
+
     activeSegment(t) {
       return this.segments.find((s) => {
         const mode = this.mode(s);
         const lead = mode === 'auto' ? 0 : Math.min(5, Number(settings.si_lead) || 0);
-        return mode !== 'off' && t >= s.start - lead - 0.05 && t < s.end - 0.75;
+        return mode !== 'off' && t >= s.start - lead - 0.05 && t < Math.min(s.end, this.destination(s) ?? s.end) - 0.75;
       }) || null;
     },
 
@@ -2211,7 +2276,8 @@
       if (!v) return;
       this.handled.add(id);
       ui.hide();
-      const target = Math.min(seg.skipTo, v.duration - 0.25);
+      const target = Math.min(this.destination(seg), v.duration - 0.25);
+      if (target <= v.time) return;
       v.seek(target);
       if (wasAuto) ui.toast(SKIPPED[seg.type], this.findContainer());
       log('skipped', seg.type, 'to', target.toFixed(1), '(' + seg.source + ')');
@@ -2291,7 +2357,7 @@
       segments: controller.segments,
     }),
     // Exposed for debugging and tests.
-    _internals: { localServer, readBytes, audioPrint, repeatedAudio, scanGroup, scanHistory, rememberAudio, creditFrame, scanPlayback, MpvBridge, saveSetting, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, adjustTimes, editedSegments, applyEdits, validRows, parseLibrary, libraryTimes, captionHints, withHints, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
+    _internals: { quietEnd, localServer, readBytes, audioPrint, repeatedAudio, scanGroup, scanHistory, rememberAudio, creditFrame, scanPlayback, MpvBridge, saveSetting, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, adjustTimes, editedSegments, applyEdits, validRows, parseLibrary, libraryTimes, captionHints, withHints, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
   };
 
   initSettings()
