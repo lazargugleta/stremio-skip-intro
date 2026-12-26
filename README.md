@@ -2,7 +2,7 @@
 
 **[Install this community fork](https://lazargugleta.github.io/stremio-skip-intro/)** · [Original project](https://github.com/OsamuDazai666/stremio-skip-intro)
 
-Desktop **0.3.1** adds rounded skip buttons and a countdown that respects reduced motion. It can [use Jellyfin timings automatically](#automatic-jellyfin-timings) or use [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). [Android **0.2.0**](https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.2.0) supports 2.3.2 and 2.6.1 phone APKs and reads named chapters automatically. The timing editor and library tools are for desktop.
+Desktop **0.4.0** [scans playback automatically](#automatic-playback-scans), including videos outside Jellyfin. It can [use Jellyfin timings automatically](#automatic-jellyfin-timings) or use [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). [Android **0.2.0**](https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.2.0) supports 2.3.2 and 2.6.1 phone APKs and reads named chapters automatically. The timing editor and library tools are for desktop.
 
 The desktop installers share the original install location. Run this fork’s installer to switch updates to this repository. Use only one version at a time.
 
@@ -27,6 +27,18 @@ On desktop, select the double arrow in the player bar to open **Skip settings**.
 Select **Only use my edits for this video** to hide all automatic and imported results for this cut, even after a rescan. If you have no edits, this hides every skip button for this video. Clear the checkbox to use automatic times again.
 
 Two optional detection settings start off. **Find recaps and previews in subtitle files** reads SRT, WebVTT, ASS or SSA files added while the episode is playing. A “Previously on” cue needs an intro or opening theme marker to identify where the recap ends. A “Next time on” cue must be near the end. Subtitle text stays in the player. **Treat short anime tails as previews** estimates a preview if 10–60 seconds remain after the credits of a mapped anime episode. Leave this off to protect post-credit scenes. Disable **Skip the preview with credits** to keep separate buttons.
+
+### Automatic playback scans
+
+Start a video as usual. No import, Jellyfin server or separate scanner is required. The desktop plugin uses labeled MKV chapters, paired Jellyfin timings, saved imports and online sources first. **Scan playback on this device** is on by default. It fills gaps for HTTP(S) videos when Stremio’s own streaming service is available on this computer.
+
+- **Series** — The first unmatched episode teaches the player a short audio fingerprint. A different episode in the same season can reveal a repeated opening or ending of at least 16 seconds. Replay the first episode to compare it with the others. A new theme, a different cut or a missing episode ID can prevent a match.
+- **Movies and direct links** — During the last ten minutes, or after halfway for a short video, the player can check a few frames for rows of text on dark backgrounds. It stops at the last confirmed frame in a run. Short, colorful or interrupted credits may be missed.
+- **Control** — Estimates always show a button and wait for a click. They cannot replace your edits or trigger an automatic seek. Use **Skip settings → Edit skip times** to check or correct a range. **Only use my edits for this video** turns off playback scans for that cut.
+- **Privacy and data usage** — The plugin sends the selected stream URL only to the configured loopback Stremio service for analysis. It can read up to three minutes of opening audio, two minutes of ending audio and 14 thumbnails. The service can request more data from your stream provider, which can affect metered or single-connection streams. Turn the option off if playback slows down.
+- **Storage** — The local scan cache keeps coarse audio fingerprints, a hashed series and season identifier, episode numbers and dates for up to 16 episodes. It removes records older than 30 days on load or the next scan. It stores no raw audio, pictures, titles or stream URLs. Choose **Skip settings → Local scans → Clear scan history** to remove the cache.
+
+Android uses chapters and online sources. Repeated audio and credit frame matching need the desktop streaming service. A remote server, a protected stream or an unsupported codec can leave a video without a button.
 
 ### Automatic Jellyfin timings
 

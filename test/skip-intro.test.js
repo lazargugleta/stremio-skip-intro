@@ -8,15 +8,16 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../skip-intro.plugin.js'), 'utf8');
 
 /** Loads the plugin with just enough of a browser around it. */
-function load(fetch, library = [], StremioEnhancedAPI, edits = {}) {
+function load(fetch, library = [], StremioEnhancedAPI, edits = {}, store = new Map()) {
   const element = () => ({ style: {}, classList: { add() {}, remove() {}, toggle() {} }, append() {}, appendChild() {}, remove() {}, addEventListener() {}, setAttribute() {}, querySelector: () => null });
   const window = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
   const timers = [];
   vm.runInNewContext(source, {
-    window, fetch, StremioEnhancedAPI, AbortController, URL, URLSearchParams, TextDecoder, TextEncoder, performance,
+    window, fetch, StremioEnhancedAPI, AbortController, URL, URLSearchParams, TextDecoder, TextEncoder, performance, btoa, atob,
     document: { addEventListener() {}, removeEventListener() {}, createElement: element, getElementById: () => null, querySelector: () => null, head: element(), body: element(), documentElement: element() },
     location: { hash: '' }, localStorage: { getItem: (key) => key === 'skipintro.library.v1' ? JSON.stringify(library) :
-      key.startsWith('skipintro.edits.') ? JSON.stringify(edits) : null },
+      key.startsWith('skipintro.edits.') ? JSON.stringify(edits) : store.get(key) ?? null,
+      setItem: (key, value) => store.set(key, value) },
     console: { log() {}, warn() {}, error() {} }, CustomEvent: class {},
     setTimeout: (run, ms) => timers.push({ run, ms }), clearTimeout() {}, setInterval: () => 0, clearInterval() {}, requestAnimationFrame() {},
   });
@@ -443,4 +444,131 @@ test('estimated anime previews are opt-in and never replace a known preview', ()
   assert.equal(withHints(credits, null, 650, {}).length, 1);
   assert.equal(withHints(credits, null, 600, {})[1].start, 570);
   assert.equal(withHints([...credits, { type: 'preview', start: 580, end: 600 }], null, 600, {})[1].start, 580);
+});
+
+// Generated noise with a new texture every 200 ms. No recordings or timing service needed.
+function noise(seconds, seed) {
+  const samples = new Float32Array(8000 * seconds);
+  const next = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 2 ** 32;
+  let step, sample;
+  for (let i = 0; i < samples.length; i++) {
+    if (!(i % 1600)) step = 1 + Math.floor(next() * 17);
+    if (!(i % step)) sample = next() - .5;
+    samples[i] = sample;
+  }
+  return samples;
+}
+
+test('local service never sends playback URLs to a remote or redirected service', async () => {
+  const { localServer, readBytes } = load().plugin._internals;
+  assert.equal(localServer('http://127.0.0.1:11470/'), 'http://127.0.0.1:11470');
+  assert.equal(localServer('https://[::1]:12470/'), 'https://[::1]:12470');
+  for (const url of ['http://localhost.example', 'https://example.test', 'http://127.0.0.1@external.test',
+    'http://user@localhost/', 'http://localhost/proxy', 'file:///movie', null]) assert.equal(localServer(url), null);
+  assert.equal((await readBytes(new Response('abcd'), 4)).length, 4);
+  await assert.rejects(readBytes(new Response('abcde'), 4), /byte limit/);
+  await assert.rejects(readBytes(new Response('abc', { headers: { 'Content-Length': '5120' } }), 4), /size/);
+});
+
+test('scan learns shifted openings across different episodes and ignores replays, other seasons and movies', async () => {
+  const { plugin, window } = load();
+  window.crypto = require('node:crypto').webcrypto;
+  const { scanGroup, audioPrint, rememberAudio } = plugin._internals;
+  const group = (season, episode) => scanGroup({ imdb: 'tt123456', season, episode }, info);
+  const a = await group(1, 1);
+  assert.equal(a, await group(1, 2));
+  assert.ok(!a.includes('tt123456'));
+  assert.notEqual(a, await group(2, 1));
+  assert.equal(await group(null, null), null);
+  const theme = noise(24, 47), first = noise(40, 5), second = noise(41, 99);
+  first.set(theme, 4 * 8000);
+  second.set(theme.map((v) => v * .7), 12 * 8000);
+  const one = audioPrint(first), two = audioPrint(second);
+  assert.equal(await rememberAudio(a, 1, 'intro', one), null);
+  assert.equal(await rememberAudio(a, 1, 'intro', one), null);
+  assert.equal(await rememberAudio(await group(2, 2), 2, 'intro', two), null);
+  const match = await rememberAudio(a, 2, 'intro', two);
+  assert.ok(Math.abs(match.start - 12) <= .3 && Math.abs(match.end - 36) <= .3, JSON.stringify(match));
+});
+
+test('silence, steady noise, unrelated episodes and brief repeats are not openings', async () => {
+  const { repeatedAudio, audioPrint } = load().plugin._internals;
+  const silence = new Float32Array(8000 * 25), a = noise(26, 123), b = noise(26, 555);
+  const match = (x, y) => repeatedAudio(audioPrint(x), audioPrint(y));
+  assert.equal(await match(silence, silence), null);
+  const steady = silence.map((_, i) => i % 2 ? .2 : -.2);
+  assert.equal(await match(steady, steady), null);
+  assert.equal(await match(a, b), null);
+  b.set(a.subarray(0, 8000 * 5), 8000 * 4);
+  assert.equal(await match(a, b), null);
+});
+
+test('fingerprint storage has a size limit, expires and ignores malformed records', async () => {
+  const store = new Map();
+  const { scanHistory, rememberAudio } = load(null, [], null, {}, store).plugin._internals;
+  const group = 'b'.repeat(32);
+  const key = 'skipintro.scans.v1';
+  for (let i = 1; i <= 20; i++) await rememberAudio(group, i, 'intro', new Uint8Array([1, 2, 3]));
+  assert.equal(scanHistory().length, 16);
+  assert.equal(scanHistory()[0].episode, 5);
+  store.set(key, JSON.stringify([{ group, episode: 1, at: 1 }, { group, episode: 2, at: Date.now(), intro: 'bad!' }, null]));
+  assert.equal(scanHistory().length, 0);
+  assert.equal(store.get(key), '[]');
+  store.set(key, 'not JSON');
+  assert.equal(scanHistory().length, 0);
+});
+
+test('visual credits need several separated lines of high contrast text', () => {
+  const { creditFrame } = load().plugin._internals;
+  const pixels = new Uint8Array(128 * 72);
+  assert.equal(creditFrame(pixels), false);
+  for (let y = 12; y <= 54; y += 6) for (let x = 45; x < 85; x += 2) pixels[y * 128 + x] = 230;
+  assert.equal(creditFrame(pixels), true);
+  assert.equal(creditFrame(pixels.map((v) => v || 70)), false);
+});
+
+test('local estimates never override manual or chapter times, auto-seek, join a preview or skip past credits', () => {
+  const { plugin } = load();
+  const c = plugin.controller;
+  Object.assign(plugin.settings, { si_outro: 'auto', si_intro: 'auto', si_countdown: '0', si_join: true, si_outro_end: '5' });
+  c.info = { ...info, hasNext: true };
+  c.lastResult = { detected: [{ type: 'intro', start: 8, end: 30, source: 'Chapter' }, { type: 'preview', start: 180, end: 200 }], ids: {} };
+  c.scanned = [{ type: 'intro', start: 12, end: 25, inferred: true },
+    { type: 'outro', start: 150, end: 180, source: 'Credit frames', inferred: true }];
+  c.includeScans(c.info, 200);
+  assert.equal(c.segments[0].source, 'Chapter');
+  const credits = c.segments[1], spec = c.buildSpec(credits, 'outro@150');
+  assert.equal(spec.instant, undefined);
+  assert.equal(spec.auto, false);
+  assert.equal(spec.buttons.length, 1);
+  assert.equal(spec.buttons[0].label, 'Skip Credits');
+  assert.equal(credits.skipTo, 180);
+  assert.equal(plugin._internals.applyEdits(c.segments, { outro: [] }, 200).some(s => s.type === 'outro'), false);
+});
+
+test('disabled and manual-only playback do not request a scan, and a reset cancels outstanding work', async () => {
+  let requests = 0;
+  for (const manualOnly of [true, false]) {
+    const { plugin, window } = load(() => { requests++; }, [], null, { manualOnly });
+    window.core = { getState() { requests++; } };
+    plugin.settings.si_scan = manualOnly;
+    await plugin._internals.scanPlayback(info, 200, { ids: { isSeries: true } }, new AbortController().signal, false, () => {});
+  }
+  assert.equal(requests, 0);
+  const { plugin, window } = load(() => { requests++; });
+  const c = plugin.controller;
+  let finish;
+  window.core = { getState: () => new Promise((resolve) => { finish = resolve; }) };
+  c.info = info;
+  c.video = { duration: 200 };
+  c.lastResult = { ids: { isSeries: true }, detected: [] };
+  const pending = c.scanLocal(false);
+  const signal = c.scan.signal;
+  c.reset();
+  finish({ profile: { settings: { streamingServerUrl: 'http://127.0.0.1:11470' } } });
+  await pending;
+  assert.equal(signal.aborted, true);
+  assert.equal(c.scanStatus, '');
+  assert.equal(requests, 0);
+  assert.equal(c.segments.length, 0);
 });
