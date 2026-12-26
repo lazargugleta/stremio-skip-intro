@@ -165,3 +165,41 @@ test('retries stop after two', async () => {
   await plugin.controller.load(info, S4E1.duration, 2);
   assert.equal(timers.filter((t) => t.ms === 12000).length, 0);
 });
+
+test('timing offsets stay in bounds and do not eat the next scene', () => {
+  const { plugin } = load();
+  Object.assign(plugin.settings, { si_intro_start: '-5', si_intro_end: '5', si_outro_end: '5' });
+  const segments = plugin._internals.mergeSegments([[
+    { type: 'intro', start: 1, end: 50 }, { type: 'commercial', start: 52, end: 72 },
+    { type: 'outro', start: 400, end: 499 },
+  ]], 500);
+  const adjusted = plugin._internals.adjustTimes(segments, 500);
+  assert.deepEqual(plain(adjusted.map((s) => [s.start, s.skipTo])), [[0, 52], [52, 72], [400, 500]]);
+  assert.equal(segments[0].end, 50);
+});
+
+test('lead time never skips early and the first episode can ask instead', () => {
+  const { plugin } = load();
+  const c = plugin.controller;
+  c.lastResult = { ids: { episode: 2 } };
+  c.segments = [{ type: 'intro', start: 60, end: 90 }];
+  Object.assign(plugin.settings, { si_intro: 'auto', si_first: 'button', si_lead: '5' });
+  assert.equal(c.activeSegment(57), null);
+  c.lastResult.ids.episode = 1;
+  assert.equal(c.activeSegment(57).type, 'intro');
+  assert.equal(c.buildSpec(c.segments[0], 'intro').auto, false);
+  plugin.settings.si_first = 'off';
+  assert.equal(c.activeSegment(61), null);
+});
+
+test('specials can be excluded before any request and previews can be kept', async () => {
+  let calls = 0;
+  const { plugin } = load(() => { calls++; });
+  Object.assign(plugin.settings, { si_specials: false, si_join: false });
+  await plugin._internals.resolveSegments({ videoId: 'tt1234:0:2' }, 500);
+  assert.equal(calls, 0);
+  const segs = plugin._internals.mergeSegments([[
+    { type: 'outro', start: 420, end: 470 }, { type: 'preview', start: 470, end: 500 },
+  ]], 500);
+  assert.equal(segs[0].skipTo, 470);
+});

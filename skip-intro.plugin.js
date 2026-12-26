@@ -56,6 +56,10 @@
     { value: 'off', label: 'Off' },
   ];
 
+  const seconds = (key, label, values) => ({
+    key, label, type: 'select', defaultValue: '0',
+    options: values.map((n) => ({ value: String(n), label: n === 0 ? 'Off' : n + ' s' })),
+  });
   const SETTINGS_SCHEMA = [
     { key: 'si_intro', type: 'select', label: 'Intros / openings', description: 'Shows a "Skip Intro" button while the intro or anime opening plays.', defaultValue: 'button', options: MODE_OPTIONS },
     { key: 'si_recap', type: 'select', label: 'Recaps', description: 'Shows a "Skip Recap" button during "previously on" segments.', defaultValue: 'button', options: MODE_OPTIONS },
@@ -76,6 +80,17 @@
       options: [{ value: '0', label: 'Instant' }, { value: '3', label: '3 seconds' }, { value: '5', label: '5 seconds' }, { value: '10', label: '10 seconds' }],
     },
     { key: 'si_shortcut', type: 'toggle', label: 'Enter key skips', description: 'Press Enter to press the visible skip button.', defaultValue: true },
+    seconds('si_hide', 'Hide manual buttons after', [0, 5, 10, 15, 30]),
+    seconds('si_lead', 'Show manual buttons early', [0, 1, 2, 3, 5]),
+    seconds('si_intro_start', 'Intro start offset', [0, -5, -2, -1, 1, 2, 5]),
+    seconds('si_intro_end', 'Intro end offset', [0, -5, -2, -1, 1, 2, 5]),
+    seconds('si_outro_start', 'Credits start offset', [0, -5, -2, -1, 1, 2, 5]),
+    seconds('si_outro_end', 'Credits end offset', [0, -5, -2, -1, 1, 2, 5]),
+    { key: 'si_first', type: 'select', label: 'First episode intro', defaultValue: 'normal', options: [
+      { value: 'normal', label: 'Same as other episodes' }, { value: 'button', label: 'Ask before skipping' }, { value: 'off', label: 'Never skip' },
+    ] },
+    { key: 'si_specials', type: 'toggle', label: 'Include season zero specials', defaultValue: true },
+    { key: 'si_join', type: 'toggle', label: 'Skip the preview with credits', defaultValue: true },
     { key: 'si_aniskip', type: 'toggle', label: 'Use AniSkip (anime)', description: 'Crowd-sourced anime opening/ending timestamps.', defaultValue: true },
     { key: 'si_tidb', type: 'toggle', label: 'Use TheIntroDB (TV, movies, anime)', description: 'Community intro, recap, credits and preview timestamps.', defaultValue: true },
     { key: 'si_tidb_key', type: 'input', label: 'TheIntroDB API key (optional)', description: 'Only needed for higher rate limits.', defaultValue: '' },
@@ -133,6 +148,7 @@
   function onSettingsChanged() {
     // Sources may have changed: force a reload of the segments for the current video.
     controller.key = null;
+    ui.hide();
   }
 
   // ---------------------------------------------------------------------------
@@ -831,7 +847,7 @@
     for (const s of segs) {
       s.skipTo = s.end;
       // Credits followed directly by a preview: skipping credits also skips the preview.
-      if (s.type === 'outro') for (const p of segs) if (p.type === 'preview' && p.start >= s.start && p.start - s.end <= 2) s.skipTo = Math.max(s.skipTo, p.end);
+      if (asBool(settings.si_join) && s.type === 'outro') for (const p of segs) if (p.type === 'preview' && p.start >= s.start && p.start - s.end <= 2) s.skipTo = Math.max(s.skipTo, p.end);
       s.isTail = s.skipTo >= duration - 3;
     }
     return segs;
@@ -839,6 +855,7 @@
 
   async function resolveSegments(info, duration) {
     const q = parseVideoId(info.videoId, info);
+    if (q.season === 0 && !asBool(settings.si_specials)) return { segments: [], ids: q };
     const useAni = asBool(settings.si_aniskip);
     const useTidb = asBool(settings.si_tidb);
     const isAnimeNative = !!(q.kitsu || q.mal || q.anilist);
@@ -865,7 +882,21 @@
     const chaptersPromise = asBool(settings.si_chapters) ? fetchChapters(info.streamUrl, atoms) : Promise.resolve([]);
     const [ani, tidb, tidbAnime, chapters] = await Promise.all([aniPromise, tidbPromise, tidbAnimePromise, chaptersPromise]);
     const segments = mergeSegments([chapterSegments(atoms, chapters, duration), ani, alignToChapters(tidb, chapters, duration), alignToChapters(tidbAnime, chapters, duration)], duration);
-    return { segments, ids: q, anime, chapters, failed: !!(tidb.failed || tidbAnime.failed) };
+    return { segments: adjustTimes(segments, duration), ids: q, anime, chapters, failed: !!(tidb.failed || tidbAnime.failed) };
+  }
+
+  function adjustTimes(segments, duration) {
+    return segments.map((s, i) => {
+      if (s.type !== 'intro' && s.type !== 'outro') return s;
+      const offset = (edge) => Math.max(-5, Math.min(5, Number(settings['si_' + s.type + '_' + edge]) || 0));
+      const start = Math.max(0, s.start + offset('start'));
+      const next = segments[i + 1];
+      const limit = next && next.start >= s.end ? next.start : duration;
+      const end = Math.min(limit, s.end + offset('end'));
+      if (end - start < MIN_SEGMENT_S) return s;
+      const skipTo = s.skipTo > s.end ? s.skipTo : end;
+      return { ...s, start, end, skipTo, isTail: skipTo >= duration - 3 };
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -873,6 +904,17 @@
   // ---------------------------------------------------------------------------
 
   const STYLE = `
+#si-settings{border:0;background:transparent;color:inherit;cursor:pointer;padding:.5em;display:flex;align-items:center;font-size:1.4em}
+#si-options{margin:auto;color:#fafafa;background:#17151f;max-height:78vh;width:min(36rem,92vw);padding:0;border:1px solid #554f68;border-radius:1rem;overflow:auto;font:16px/1.4 system-ui;box-shadow:0 12px 48px #0008}
+#si-options::backdrop{background:#09071180}
+#si-options header,#si-options label{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.7rem 1.2rem;border-bottom:1px solid #ffffff1c}
+#si-options header{position:sticky;top:0;background:#231e31;z-index:1;font-size:1.2em}
+#si-options button,#si-options select,#si-options input{background:#312c42;color:inherit;border:1px solid #655e77;border-radius:.45rem;padding:.45em .6em;max-width:52%;font:inherit;accent-color:#a38bff}
+#si-options button,#si-options select{cursor:pointer}
+#si-options header button{background:#7253cc}
+#si-options input[type=checkbox]{width:1.2em;height:1.2em}
+#si-options :focus-visible,#si-settings:focus-visible{outline:2px solid #d0c0ff;outline-offset:3px}
+#si-options [role=status]:not(:empty){padding:.75rem 1.2rem;color:#ffd98e}
 #skipintro-root{position:absolute;right:4.5%;bottom:4.5rem;z-index:2147483000;display:flex;gap:.8em;align-items:center;
   pointer-events:none;opacity:0;transform:translateY(10px);transition:opacity .25s ease,transform .25s ease,bottom .2s ease;
   font-family:"Netflix Sans","Helvetica Neue","Segoe UI",Roboto,Ubuntu,Arial,sans-serif;font-size:clamp(14px,1.15vw,22px)}
@@ -900,6 +942,65 @@
 #skipintro-toast.si-fixed{position:fixed}
 #skipintro-toast.si-visible{opacity:1;transform:translate(-50%,0)}
 `;
+
+  function openSettings() {
+    if (document.getElementById('si-options')) return;
+    ui.ensure(controller.findContainer());
+    const dialog = document.createElement('dialog');
+    dialog.id = 'si-options';
+    dialog.setAttribute('aria-labelledby', 'si-title');
+    dialog.innerHTML = '<form method="dialog"><header><strong id="si-title">Skip settings</strong><button type="submit">Done</button></header><div role="status"></div></form>';
+    const form = dialog.querySelector('form');
+    const status = form.querySelector('[role=status]');
+    for (const s of SETTINGS_SCHEMA) {
+      if (s.type === 'input') continue; // Do not put API keys in the player.
+      const label = document.createElement('label');
+      label.textContent = s.label;
+      const input = document.createElement(s.type === 'toggle' ? 'input' : 'select');
+      input.name = s.key;
+      if (s.type === 'toggle') {
+        input.type = 'checkbox';
+        input.checked = asBool(settings[s.key]);
+      } else {
+        for (const { label, value } of s.options) input.add(new Option(label, value));
+        input.value = settings[s.key];
+      }
+      input.onchange = async () => {
+        const value = input.type === 'checkbox' ? input.checked : input.value;
+        setSetting(s.key, value);
+        onSettingsChanged();
+        try {
+          const api = seApi();
+          if (api && typeof api.setSetting === 'function') await api.setSetting(s.key, value);
+          else localStorage.setItem('skipintro.' + s.key, JSON.stringify(value));
+        } catch (_) { status.textContent = 'This setting only applies until you reload.'; }
+      };
+      label.append(input);
+      form.append(label);
+    }
+    for (const name of ['click', 'keydown', 'keyup', 'wheel', 'pointerdown', 'mousedown', 'dblclick']) {
+      dialog.addEventListener(name, (e) => e.stopPropagation());
+    }
+    dialog.onclose = () => dialog.remove();
+    (controller.findContainer() || document.body).append(dialog);
+    ui.hide();
+    dialog.showModal();
+  }
+
+  function settingsButton() {
+    const bar = document.querySelector('[class*="control-bar-buttons-menu-container"]');
+    if (!bar || bar.querySelector('#si-settings')) return;
+    ui.ensure(controller.findContainer());
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'si-settings';
+    button.title = 'Skip settings';
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.innerHTML = ICONS.skip;
+    button.onclick = (e) => { e.stopPropagation(); openSettings(); };
+    bar.prepend(button);
+  }
 
   const ICONS = {
     play: '<svg class="si-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4l15 8-15 8z"/></svg>',
@@ -1040,6 +1141,8 @@
     handled: new Set(), // segments already skipped/auto-skipped (no auto-skip again)
     dismissed: new Set(), // "Watch Credits" pressed
     autoCancelled: new Set(), // countdown interrupted (pause / seek)
+    visibleSince: 0,
+    visibleId: null,
 
     findContainer() {
       return document.querySelector('[class*="player-container"]');
@@ -1068,6 +1171,7 @@
       this.handled.clear();
       this.dismissed.clear();
       this.autoCancelled.clear();
+      this.visibleId = null;
       ui.hide();
     },
 
@@ -1079,6 +1183,7 @@
 
     onTime: () => controller.update(),
     onSeek: () => {
+      controller.visibleId = null;
       // Seeking during a countdown cancels the auto action for that segment.
       if (ui.hasCountdown() && ui.renderedId) {
         controller.autoCancelled.add(ui.renderedId.split('#')[0]);
@@ -1089,6 +1194,7 @@
 
     tick() {
       const onRoute = this.onPlayerRoute();
+      if (onRoute) settingsButton();
       const video = onRoute ? this.findPlayer() : null;
       if (!video) {
         if (this.key || this.video) {
@@ -1147,25 +1253,40 @@
       }
     },
 
+    mode(s) {
+      if (s.type === 'intro' && this.lastResult?.ids?.episode === 1 && settings.si_first !== 'normal') return settings.si_first;
+      return settings[MODE_KEY[s.type]] || 'off';
+    },
+
     activeSegment(t) {
-      return this.segments.find((s) => t >= s.start - 0.05 && t < s.end - 0.75) || null;
+      return this.segments.find((s) => {
+        const mode = this.mode(s);
+        const lead = mode === 'auto' ? 0 : Math.min(5, Number(settings.si_lead) || 0);
+        return mode !== 'off' && t >= s.start - lead - 0.05 && t < s.end - 0.75;
+      }) || null;
     },
 
     update() {
       const v = this.video;
-      if (!v || !this.segments.length || !Number.isFinite(v.duration)) {
+      if (!v || !this.segments.length || !Number.isFinite(v.duration) || document.getElementById('si-options')) {
         ui.hide();
         return;
       }
       const container = this.findContainer();
       const seg = this.activeSegment(v.time);
       if (!seg) {
+        this.visibleId = null;
         ui.hide();
         return;
       }
       const id = seg.type + '@' + seg.start.toFixed(1);
       const spec = this.buildSpec(seg, id);
-      if (!spec) {
+      if (this.visibleId !== id) {
+        this.visibleId = id;
+        this.visibleSince = performance.now();
+      }
+      if (!spec || (!spec.auto && !spec.instant && Number(settings.si_hide) > 0 &&
+          performance.now() - this.visibleSince >= Number(settings.si_hide) * 1000)) {
         ui.hide();
         return;
       }
@@ -1184,7 +1305,7 @@
 
     buildSpec(seg, id) {
       if (this.dismissed.has(id)) return null;
-      const mode = String(settings[MODE_KEY[seg.type]] || 'off');
+      const mode = this.mode(seg);
       if (mode === 'off') return null;
 
       const countdown = Math.max(0, Number(settings.si_countdown) || 0);
@@ -1264,6 +1385,7 @@
 
   // Enter = press the visible button.
   const onKeyDown = (e) => {
+    if (document.getElementById('si-options')) return;
     if (e.key !== 'Enter' || !asBool(settings.si_shortcut) || !ui.isVisible() || !ui.primary) return;
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
@@ -1283,7 +1405,7 @@
     controller.reset();
     controller.attach(null);
     MpvBridge.uninstall();
-    for (const id of ['skipintro-root', 'skipintro-toast', 'skipintro-style']) {
+    for (const id of ['skipintro-root', 'skipintro-toast', 'skipintro-style', 'si-options', 'si-settings']) {
       const el = document.getElementById(id);
       if (el) el.remove();
     }
@@ -1301,6 +1423,7 @@
     build: window.__SKIPINTRO_BUILD || null,
     settings,
     controller,
+    openSettings,
     destroy,
     status: () => ({
       videoId: controller.info && controller.info.videoId,
@@ -1313,7 +1436,7 @@
       segments: controller.segments,
     }),
     // Exposed for debugging and tests.
-    _internals: { MpvBridge, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
+    _internals: { MpvBridge, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, adjustTimes, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
   };
 
   initSettings()
