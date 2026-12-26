@@ -42,6 +42,23 @@ final class Lookup {
         long retryAfterMs;
         String source = "";
 
+        Times() {}
+
+        Times(Times other) {
+            durationMs = other.durationMs;
+            introStartMs = other.introStartMs;
+            introEndMs = other.introEndMs;
+            introIsRecap = other.introIsRecap;
+            outroStartMs = other.outroStartMs;
+            outroEndMs = other.outroEndMs;
+            recapStartMs = other.recapStartMs;
+            recapEndMs = other.recapEndMs;
+            previewStartMs = other.previewStartMs;
+            previewEndMs = other.previewEndMs;
+            retryAfterMs = other.retryAfterMs;
+            source = other.source;
+        }
+
         boolean isEmpty() {
             return introStartMs < 0 && outroStartMs < 0 && previewStartMs < 0;
         }
@@ -122,7 +139,7 @@ final class Lookup {
 
     static Times get(String key) {
         if (key == null) return null;
-        Times t = results.get(key);
+        Times t = AudioScan.apply(key, results.get(key));
         return t == null || t.isEmpty() ? null : t;
     }
 
@@ -132,6 +149,8 @@ final class Lookup {
         if (pending.containsKey(key)) return;
         // The length can be missing at first, or be the one of a release that was watched before.
         Times known = results.get(key);
+        if (known != null && Math.abs(info.durationMs - known.durationMs) <= SAME_DURATION_MS)
+            AudioScan.request(info, known);
         if (known != null && known.retryAfterMs == 0
             && (info.durationMs <= 0 || Math.abs(info.durationMs - known.durationMs) <= SAME_DURATION_MS)) return;
         long now = System.currentTimeMillis();
@@ -156,7 +175,7 @@ final class Lookup {
                 if (t.retryAfterMs == 0 || known == null || known.isEmpty()) results.put(key, t);
                 if (t.retryAfterMs > 0) retryAt.put(key, System.currentTimeMillis() + t.retryAfterMs);
                 else retryAt.remove(key);
-                Log.i(SkipIntro.TAG, info.videoId + " -> " + (t.isEmpty() ? "no timestamps" : t.toString()));
+                AudioScan.request(info, results.get(key));
             } catch (Throwable e) {
                 retryAt.put(key, System.currentTimeMillis() + RETRY_AFTER_ERROR_MS);
                 Log.w(SkipIntro.TAG, "lookup failed for " + info.videoId, e);

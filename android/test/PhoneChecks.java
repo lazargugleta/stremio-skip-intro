@@ -1,9 +1,12 @@
 package io.github.osamudazai666.skipintro;
 
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Random;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 
 /** Run with assertions enabled. No Android device or network is needed. */
 public final class PhoneChecks {
@@ -62,5 +65,126 @@ public final class PhoneChecks {
         assert cues.targetAt(160000, 200000) == 170000;
         assert cues.targetAt(172000, 200000) == 185000;
         assert "Skip Preview".equals(cues.label(185000));
+        checkPauses();
+        checkComparison();
+    }
+
+    private static void checkPauses() {
+        AudioMatch.Window window = new AudioMatch.Window(7500, 3100, false);
+        short[] pcm = new short[3100 * 8];
+        Arrays.fill(pcm, (short) 4000);
+        Arrays.fill(pcm, 1600 * 8, 1940 * 8, (short) 0);
+        window.add(pcm, pcm.length, 7500000, 8000, 1);
+        assert window.quietEnd(10000) == 9320; // 120 ms before the speech resumes.
+        AudioMatch.Window shortGap = new AudioMatch.Window(7500, 3100, false);
+        pcm[1600 * 8] = 4000;
+        shortGap.add(pcm, pcm.length, 7500000, 8000, 1);
+        assert shortGap.quietEnd(10000) == 10000;
+
+        AudioMatch.Window missing = new AudioMatch.Window(7500, 3100, false);
+        missing.add(pcm, pcm.length, Long.MIN_VALUE, 8000, 1);
+        missing.add(pcm, 1400 * 8, 7500000, 8000, 1);
+        missing.add(pcm, 1100 * 8, 9500000, 8000, 1);
+        assert missing.quietEnd(10000) == 10000; // Missing packets are not silence.
+
+        for (int channels : new int[] {2, 6}) {
+            short[] multi = new short[pcm.length * channels];
+            for (int i = 0; i < multi.length; i += channels) {
+                if (channels == 2) {
+                    multi[i] = -4000;
+                    multi[i + 1] = 4000;
+                } else multi[i + 2] = 4000;
+            }
+            AudioMatch.Window speech = new AudioMatch.Window(7500, 3100, false);
+            speech.add(multi, multi.length, 7500000, 8000, channels);
+            assert speech.quietEnd(10000) == 10000;
+        }
+    }
+
+    // Non-musical test signal with changing frequency and amplitude.
+    private static byte[] print(int offset, int seed) {
+        int ms = offset + 17000;
+        short[] pcm = new short[16000 * 8];
+        Random random = new Random(seed);
+        for (int i = 0; i < pcm.length; i += 800) {
+            int run = 1 + random.nextInt(10);
+            int level = 500 + random.nextInt(12000);
+            for (int j = 0; j < 800; j++) pcm[i + j] = (short) (j / run % 2 == 0 ? level : -level);
+        }
+        AudioMatch.Window window = new AudioMatch.Window(0, ms, true);
+        window.add(pcm, pcm.length, offset * 1000L, 8000, 1);
+        return window.fingerprint();
+    }
+
+    private static AudioHistory history(Path cache, String id) {
+        PlayerInfo player = new PlayerInfo();
+        player.videoId = id;
+        return AudioHistory.forVideo(cache.toFile(), VideoId.parse(player));
+    }
+
+    private static void checkComparison() throws Exception {
+        byte[] first = print(0, 1), second = print(3000, 1);
+        AudioMatch match = AudioMatch.compare(second, first);
+        assert match != null && match.startMs == 3000 && match.endMs == 19000;
+        assert AudioMatch.compare(second, Arrays.copyOf(first, first.length - 3)) == null;
+        assert AudioMatch.compare(second, Arrays.copyOf(first, first.length - 1)) == null;
+        assert AudioMatch.compare(second, print(3000, 9)) == null;
+        byte[] tone = new byte[first.length];
+        assert AudioMatch.compare(tone, tone) == null;
+        Arrays.fill(tone, (byte) 40);
+        assert AudioMatch.compare(tone, tone) == null;
+        // The nearer pause starts at the real match boundary, after the 200 ms safety margin.
+        AudioMatch.Window end = new AudioMatch.Window(0, 19600, false);
+        short[] pcm = new short[3100 * 8];
+        Arrays.fill(pcm, (short) 4200);
+        Arrays.fill(pcm, 700 * 8, 1200 * 8, (short) 0);
+        Arrays.fill(pcm, 2500 * 8, pcm.length, (short) 0);
+        end.add(pcm, pcm.length, 16500000, 8000, 1);
+        assert match.target(end, true) == 18800;
+        assert match.target(end, false) == 18800;
+
+        Path cache = Files.createTempDirectory("skip-intro-test");
+        Path folder = cache.resolve("skip-intro-fingerprints-v1");
+        try {
+            assert history(cache, "tt1234567") == null;
+            assert history(cache, "tt1234567:0:1") == null;
+            assert history(cache, "local") == null;
+            AudioHistory a = history(cache, "tt1234567:1:1");
+            assert a.remember(true, first) == null;
+            assert a.remember(true, first) == null; // Replaying the same episode is not evidence.
+            assert history(cache, "tt1234567:2:2").remember(true, second) == null;
+            assert history(cache, "tt9999999:1:2").remember(true, second) == null;
+            AudioHistory b = history(cache, "tt1234567:1:2");
+            assert b.remember(false, second) == null; // Keep opening and ending separate.
+            assert b.remember(true, second).endMs == 19000;
+            try (var records = Files.list(folder)) {
+                for (Path record : records.toList()) {
+                    assert !record.toString().contains("tt1234567");
+                    Files.setLastModifiedTime(record, FileTime.fromMillis(1));
+                }
+            }
+            assert b.remember(true, second) == null;
+            Files.write(folder.resolve("bad"), new byte[5410]);
+            for (int i = 0; i < 35; i++) history(cache, "tmdb:" + (i + 1) + ":1:1").remember(true, first);
+            assert !Files.exists(folder.resolve("bad"));
+            try (var records = Files.list(folder)) {
+                assert records.count() == 32;
+            }
+            Thread.currentThread().interrupt();
+            try {
+                AudioMatch.compare(second, first);
+                throw new AssertionError("Missed cancellation");
+            } catch (InterruptedException expected) {
+                Thread.interrupted();
+            }
+        } finally {
+            if (Files.isDirectory(folder)) {
+                try (var records = Files.list(folder)) {
+                    for (Path record : records.toList()) Files.delete(record);
+                }
+                Files.delete(folder);
+            }
+            Files.delete(cache);
+        }
     }
 }

@@ -39,7 +39,7 @@ Start a video as usual. No import, Jellyfin server or separate scanner is requir
 - **Privacy and data usage** — The plugin sends the selected stream URL only to the configured loopback Stremio service for analysis. It can read up to three minutes of opening audio, two minutes of ending audio and 14 thumbnails. The pause check reuses this audio when possible. It may also read audio fragments around up to three existing markers. The service can request more data from your stream provider, which can affect metered or single-connection streams. Turn the option off if playback slows down.
 - **Storage** — The local scan cache keeps coarse audio fingerprints, a hashed series and season identifier, episode numbers and dates for up to 16 episodes. It removes records older than 30 days on load or the next scan. It stores no raw audio, pictures, titles or stream URLs. Choose **Skip settings → Local scans → Clear scan history** to remove the cache.
 
-Android uses chapters and online sources. Audio comparison, pause checks and credit frame matching need the desktop streaming service. A remote server, a protected stream or an unsupported codec can leave a video without a button.
+The [phone patch](#install-android-stremio-app) also supports local audio comparison and pause checks starting with 0.3.0. Credit frame matching needs the desktop streaming service. A remote server, a protected stream or an unsupported codec can leave a video without a button.
 
 ### Automatic Jellyfin timings
 
@@ -244,8 +244,19 @@ The bundled libraries in `linux/` were built on Ubuntu 22.04 with `bash linux/bu
 
 - **2.3.2** uses the Media3 player view. The button checks the current stream, ad state, duration and playback position on tap. **Skip Credits** seeks to the end of the credits range, preserving any marked scene after it. Stremio still handles the next episode.
 - **2.6.1** uses Stremio’s own seek and next-episode actions. **Watch Credits** cancels the ten-second countdown when binge watching is on. Other releases are experimental.
-- The patch reads up to 512 KiB from the start of the playing HTTP(S) file. Named MKV chapters such as **Opening**, **Recap** and **Credits** work even on direct links with no catalog ID. The host must support byte ranges. AniSkip and TheIntroDB fill missing times for known IDs.
+- The chapter check reads up to 512 KiB from the start of the playing HTTP(S) file. Named MKV chapters such as **Opening**, **Recap** and **Credits** work even on direct links with no catalog ID. The host must support byte ranges. AniSkip and TheIntroDB fill missing times for known IDs.
 - Access to Stremio’s own premium data still requires a subscription. External players, TV and iOS are unsupported.
+
+**Phone audio options in Morphe with patch 0.3.0 and later**
+
+Both options are on by default in the **Skip Intro** patch. Choose them before patching. After an update, refresh the source in Morphe and patch the original APK again with the same signing key.
+
+- **Compare episode audio** learns a short audio fingerprint when a timing is missing. It compares the next episode you play with up to three different episodes of the same series and season. It needs at least 16 seconds of varied, matching sound. It never opens another episode. The 2.3.2 player can offer both openings and endings. The 2.6.1 player only gets estimated openings because its credits action starts the next episode.
+- **Land on a quiet pause** checks for at least 340 ms of quiet near the skip destination. It can land up to two seconds earlier to preserve dialogue. It works with a single file and leaves the saved times unchanged.
+
+The phone checks the first audio track of a compatible MP4 or MKV file on an unmetered connection. It uses Android’s decoder and needs no PC or Jellyfin library. Allow up to **48 MiB of extra reads per scan** and about 45 seconds. A slow source, high bitrate, encrypted file, unsupported audio track, playlist or redirect can prevent a match. On a metered network, chapter and online lookups still work.
+
+Only fingerprints go in the app cache, with hashed identifiers. No audio is uploaded or saved by the scanner. It keeps up to 32 records and discards records older than 30 days on the next comparison. Clear Stremio’s cache to remove them sooner.
 
 **Upstream testing** on a Samsung Galaxy A06 (Android 16) with Stremio 2.6.1: intro skip, credits, and next episode.
 

@@ -30,9 +30,11 @@ public final class SkipIntro {
             PlayerInfo info = PlayerInfo.read(player);
             if (info == null) {
                 currentKey = null;
+                AudioScan.playing(null, false);
                 return;
             }
             currentKey = info.key();
+            AudioScan.playing(currentKey, false);
             Lookup.request(info);
         } catch (Throwable t) {
             Log.w(TAG, "onPlayer failed", t);
