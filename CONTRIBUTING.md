@@ -16,6 +16,12 @@ The [contribution workflow](.github/workflows/contributions.yml) runs these chec
 
 Wait for **verify**, resolve open review conversations and keep your branch up to date. A maintainer can then use **Rebase and merge**. GitHub removes the merged branch in this repository. Branches in other contributors' forks remain under their control.
 
+## Test the install page
+
+Run `python3 -m http.server 8000 --bind 127.0.0.1 --directory docs` and open [the local site](http://127.0.0.1:8000/). Test the demo, device tabs, copy buttons and Android link on a narrow screen. The site uses plain HTML, CSS and JavaScript.
+
+GitHub Pages serves the installer scripts from `docs/`. For a Vercel release, deploy only the contents of `docs/` from the tested merge. Keep the installer links on GitHub Pages so existing commands continue to work.
+
 ## Publish an Android release
 
 1. Change `version` in `android/gradle.properties` in the patch pull request. Use three numbers separated by dots. Run the [local Android build](README.md#development) and check the resulting bundle in Morphe.

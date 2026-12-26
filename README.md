@@ -1,6 +1,6 @@
 # Skip Intro for Stremio
 
-**[Install this community fork](https://lazargugleta.github.io/stremio-skip-intro/)** · [Original project](https://github.com/OsamuDazai666/stremio-skip-intro)
+**[Try the demo and install](https://stremio-skip-intro.vercel.app/)** · [Install on Android](https://stremio-skip-intro.vercel.app/#android) · [GitHub Pages mirror](https://lazargugleta.github.io/stremio-skip-intro/) · [Original project](https://github.com/OsamuDazai666/stremio-skip-intro)
 
 Desktop **0.5.0** [scans playback automatically](#automatic-playback-scans), including videos outside Jellyfin. It can [use Jellyfin timings automatically](#automatic-jellyfin-timings) or use [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). [Android **0.2.1**](https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.2.1) supports 2.3.2 and 2.6.1 phone APKs and reads chapter labels in 12 languages. The timing editor and library tools are for desktop.
 
@@ -8,7 +8,7 @@ The desktop installers share the original install location. Run this fork’s in
 
 Netflix-style **Skip Intro**, **Skip Recap**, **Skip Credits** and **Next Episode** buttons for Stremio. It is built with anime in mind but works for any series or movie that has timestamps.
 
-A regular Stremio addon can't do this, because addons have no access to the player. So `skip-intro.plugin.js` runs inside Stremio's page instead. It works in these places:
+The [Stremio addon protocol](https://github.com/Stremio/stremio-addon-sdk/blob/master/docs/protocol.md) can deliver playback events. It has no command to add a player button or seek. Install Skip Intro on each device with the instructions below. It uses a desktop plugin or a native Android patch.
 
 - **Normal Stremio desktop (Windows, v5)**, where mpv plays the video. A small watcher adds the plugin to Stremio's page. See below.
 - **The official Stremio app for macOS**, through a small launcher app.
@@ -145,7 +145,7 @@ Use `on` to bring it back, and `skip-intro` or `audio` for the other plugins.
 ## Install: normal Stremio (Windows)
 
 ### Easy way
-Go to **https://lazargugleta.github.io/stremio-skip-intro**, click **Install for Stremio**, paste the copied command into Terminal and click **Yes**. That command is:
+Finish playback first. The installer restarts Stremio. Open the [Windows guide](https://stremio-skip-intro.vercel.app/#win), select **Copy command** and paste the command into PowerShell. Press **Enter** and approve the Windows prompt. You can [read the script](docs/install.ps1) first.
 
 ```powershell
 irm https://lazargugleta.github.io/stremio-skip-intro/install.ps1 | iex
