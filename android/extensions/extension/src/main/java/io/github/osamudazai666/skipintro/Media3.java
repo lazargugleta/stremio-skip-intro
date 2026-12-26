@@ -18,7 +18,10 @@ public final class Media3 {
     private static final Runnable tick = () -> {
         FrameLayout view = active.get();
         if (view == null || !view.isAttachedToWindow() || info == null || info.streamUrl == null) return;
-        if (!view.isShown() || !update(view, -1)) hide();
+        if (!view.isShown()) {
+            inactive();
+            hide();
+        } else if (!update(view, -1)) hide();
         main.postDelayed(Media3.tick, 350);
     };
     private static final View.OnAttachStateChangeListener lifecycle = new View.OnAttachStateChangeListener() {
@@ -28,6 +31,7 @@ public final class Media3 {
 
         public void onViewDetachedFromWindow(View view) {
             main.removeCallbacks(tick);
+            AudioScan.playing(null, true);
             hide();
         }
     };
@@ -38,6 +42,7 @@ public final class Media3 {
         main.post(() -> {
             PlayerInfo next = PlayerInfo.read(state);
             if (next != null && info != null && next.key().equals(info.key())) return;
+            AudioScan.playing(null, true);
             hide();
             info = next;
             schedule();
@@ -54,6 +59,7 @@ public final class Media3 {
             FrameLayout old = active.get();
             if (player == null && old != view) return;
             if (old != null) old.removeOnAttachStateChangeListener(lifecycle);
+            if (old != view || player == null) AudioScan.playing(null, true);
             hide();
             active = new WeakReference<>(player == null ? null : view);
             if (player != null) view.addOnAttachStateChangeListener(lifecycle);
@@ -71,19 +77,21 @@ public final class Media3 {
     private static boolean update(FrameLayout view, long tapped) {
         try {
             Object player = Models.call(view, "getPlayer");
-            if (player == null || info == null || info.streamUrl == null) return false;
+            if (player == null || info == null || info.streamUrl == null) return inactive();
             Class<?> api = Class.forName("androidx.media3.common.Player");
             if (api.getMethod("getApplicationLooper").invoke(player) != Looper.getMainLooper()
-                || (int) api.getMethod("getPlaybackState").invoke(player) != 3 // STATE_READY
-                || (boolean) api.getMethod("isPlayingAd").invoke(player)) return false;
+                || (boolean) api.getMethod("isPlayingAd").invoke(player)) return inactive();
             Object item = api.getMethod("getCurrentMediaItem").invoke(player);
-            if (item == null) return false;
+            if (item == null) return inactive();
             Object config = item.getClass().getField("localConfiguration").get(item);
             if (config == null || !info.streamUrl.equals(String.valueOf(config.getClass().getField("uri").get(config))))
-                return false;
+                return inactive();
+            int state = (int) api.getMethod("getPlaybackState").invoke(player);
+            if (state != 3) return state == 2 ? false : inactive(); // Keep one job while buffering.
             long duration = (long) api.getMethod("getDuration").invoke(player);
-            if (duration <= 0) return false;
+            if (duration <= 0) return inactive();
             info.durationMs = duration;
+            AudioScan.playing(info.key(), true);
             Lookup.request(info);
             Lookup.Times times = Lookup.get(info.key());
             if (times == null) return false;
@@ -97,8 +105,13 @@ public final class Media3 {
             show(view, times.label(target), target);
             return true;
         } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return false;
+            return inactive();
         }
+    }
+
+    private static boolean inactive() {
+        AudioScan.playing(null, true);
+        return false;
     }
 
     private static void show(FrameLayout view, String label, long target) {

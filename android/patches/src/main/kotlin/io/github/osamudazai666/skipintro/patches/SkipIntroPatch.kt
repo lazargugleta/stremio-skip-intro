@@ -1,6 +1,7 @@
 package io.github.osamudazai666.skipintro.patches
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.bytecodePatch
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import io.github.osamudazai666.skipintro.patches.Constants.COMPATIBILITY_STREMIO
@@ -9,18 +10,36 @@ import io.github.osamudazai666.skipintro.patches.Constants.EXTENSION_CLASS
 @Suppress("unused")
 val skipIntroPatch = bytecodePatch(
     name = "Skip Intro",
-    description = "Skip intros, recaps and credits using named MKV chapters, AniSkip and TheIntroDB in Stremio's built-in phone player.",
+    description = "Skip openings, recaps and credits using chapters, online times and optional local audio scans on unmetered connections.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_STREMIO)
 
     extendWith("extensions/extension.mpe")
 
+    val compare = booleanOption(
+        key = "compareAudio",
+        title = "Compare episode audio",
+        default = true,
+        description = "Find repeated openings and endings on the phone. Audio scans read up to 48 MiB per scan on unmetered networks.",
+    )
+    val quiet = booleanOption(
+        key = "quietEnd",
+        title = "Land on a quiet pause",
+        default = true,
+        description = "Check nearby audio on unmetered networks. Land up to two seconds earlier to preserve speech.",
+    )
+
     execute {
+        val scan = "Lio/github/osamudazai666/skipintro/AudioScan;"
+        val settings = buildString {
+            if (compare.value == false) appendLine("invoke-static {}, $scan->disableComparison()V")
+            if (quiet.value == false) appendLine("invoke-static {}, $scan->disableQuiet()V")
+        }
         if (PhoneStateFingerprint.matchOrNull() != null) {
             val bridge = "Lio/github/osamudazai666/skipintro/Media3;"
             PhoneStateFingerprint.method.addInstructions(
-                0, "invoke-static/range { p1 .. p1 }, $bridge->onPlayer(Ljava/lang/Object;)V",
+                0, settings + "invoke-static/range { p1 .. p1 }, $bridge->onPlayer(Ljava/lang/Object;)V",
             )
             PhoneUnloadFingerprint.method.addInstructions(0, "invoke-static {}, $bridge->clear()V")
             PlayerViewFingerprint.method.addInstructions(
@@ -45,9 +64,7 @@ val skipIntroPatch = bytecodePatch(
             )
             it.method.addInstructions(
                 0,
-                """
-                    invoke-static/range { p1 .. p1 }, $EXTENSION_CLASS->onPlayer(Ljava/lang/Object;)V
-                """,
+                settings + "invoke-static/range { p1 .. p1 }, $EXTENSION_CLASS->onPlayer(Ljava/lang/Object;)V",
             )
         }
 
