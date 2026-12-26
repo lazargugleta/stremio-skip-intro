@@ -821,7 +821,7 @@
 
   /** Credits and previews belong in the second half of the file, intros and recaps in the first. */
   function isPlausible(s, duration) {
-    if (s.source === 'Manual') return true;
+    if (s.source === 'Manual' || s.source === 'Imported') return true;
     if (s.type === 'commercial') return true;
     return s.type === 'outro' || s.type === 'preview' ? s.start >= duration / 2 : s.start < duration / 2;
   }
@@ -840,7 +840,7 @@
         .sort((a, b) => b.votes - a.votes);
       for (const s of found) {
         const same = segs.filter((o) => o.type === s.type);
-        if (!same.length || ((s.source === 'Chapter' || s.source === 'Manual' || s.votes >= 2) && same.every((o) => s.end <= o.start || s.start >= o.end))) segs.push(s);
+        if (!same.length || ((['Chapter', 'Manual', 'Imported'].includes(s.source) || s.votes >= 2) && same.every((o) => s.end <= o.start || s.start >= o.end))) segs.push(s);
         done.add(s.type);
       }
     }
@@ -882,9 +882,43 @@
     const atoms = [];
     const chaptersPromise = asBool(settings.si_chapters) ? fetchChapters(info.streamUrl, atoms) : Promise.resolve([]);
     const [ani, tidb, tidbAnime, chapters] = await Promise.all([aniPromise, tidbPromise, tidbAnimePromise, chaptersPromise]);
-    const automatic = mergeSegments([chapterSegments(atoms, chapters, duration), ani, alignToChapters(tidb, chapters, duration), alignToChapters(tidbAnime, chapters, duration)], duration);
+    const automatic = mergeSegments([chapterSegments(atoms, chapters, duration), libraryTimes(info.videoId, duration), ani,
+      alignToChapters(tidb, chapters, duration), alignToChapters(tidbAnime, chapters, duration)], duration);
     const segments = applyEdits(automatic, readEdits(info, duration), duration);
     return { segments, automatic, ids: q, anime, chapters, failed: !!(tidb.failed || tidbAnime.failed) };
+  }
+
+  const LIBRARY_KEY = 'skipintro.library.v1';
+  const LIBRARY_LIMIT = 3000000;
+
+  function parseLibrary(data, videoId, duration) {
+    // A Jellyfin MediaSegments response refers to just the current item and uses 100 ns ticks.
+    if (Array.isArray(data?.Items)) {
+      const types = { Intro: 'intro', Outro: 'outro', Recap: 'recap', Preview: 'preview', Commercial: 'commercial' };
+      const segments = data.Items.map((s) => ({
+        type: types[s.Type], start: s.StartTicks / 1e7, end: s.EndTicks / 1e7,
+      }));
+      data = [{ id: videoId, duration, segments }];
+    }
+    if (!Array.isArray(data) || !data.length) throw new Error('Choose a non-empty timing file.');
+    return data.map(({ id, duration, segments }) => {
+      if (typeof id !== 'string' || !/^[\w:.-]{1,160}$/.test(id) || !Number.isFinite(duration) || duration <= 0 ||
+          !Array.isArray(segments) || !segments.length || segments.length > 500) throw new Error('Invalid video or runtime.');
+      const sorted = segments.map(({ type, start, end }) => ({ type, start, end })).sort((a, b) => a.start - b.start);
+      for (const type of new Set(sorted.map((s) => s.type))) {
+        if (!validRows(type, sorted.filter((s) => s.type === type), duration)) throw new Error('Invalid or overlapping times.');
+      }
+      return { id, duration, segments: sorted };
+    });
+  }
+
+  function libraryTimes(id, duration) {
+    try {
+      const entries = JSON.parse(localStorage.getItem(LIBRARY_KEY) || '[]');
+      const candidates = entries.filter((e) => e.id === id && Math.abs(e.duration - duration) <= 1);
+      if (candidates.length !== 1) return []; // Avoid guessing between different cuts.
+      return parseLibrary(candidates)[0].segments.map((s) => ({ ...s, source: 'Imported' }));
+    } catch (_) { return []; }
   }
 
   // A local edit replaces only its category for this episode and runtime. An empty list mutes that category.
@@ -988,6 +1022,49 @@
     const rows = box.querySelector('.si-rows');
     const report = box.querySelector('.si-rescan + small');
     const current = () => controller.info && controller.video === video && editKey(controller.info, video.duration) === key;
+    const files = document.createElement('div');
+    files.className = 'si-row';
+    files.innerHTML = '<button type="button">Import timings</button><input type="file" accept=".json" hidden>' +
+      '<button type="button">Export video</button><button type="button">Clear imports</button>';
+    box.append(files);
+    const [choose, input, download, clear] = files.children;
+    choose.onclick = () => input.click();
+    input.onchange = async () => {
+      const file = input.files[0];
+      input.value = '';
+      if (!file) return;
+      try {
+        if (file.size > LIBRARY_LIMIT) throw new Error('Import a file of 3 MB or less.');
+        const items = parseLibrary(JSON.parse(await file.text()), info.videoId, duration);
+        if (!current()) throw new Error('Reopen settings for the new video.');
+        const previous = JSON.parse(localStorage.getItem(LIBRARY_KEY) || '[]');
+        const keys = new Set(items.map((e) => e.id + '/' + Math.round(e.duration)));
+        const keep = previous.filter((e) => !keys.has(e.id + '/' + Math.round(e.duration)));
+        const json = JSON.stringify(keep.concat(items));
+        if (json.length > LIBRARY_LIMIT) throw new Error('Clear old imports before adding this library.');
+        localStorage.setItem(LIBRARY_KEY, json);
+        status.textContent = 'Imported ' + items.length + ' video(s). Local edits still take priority.';
+        await controller.load(info, duration);
+        if (current()) render();
+      } catch (e) { status.textContent = 'Could not import. ' + e.message; }
+    };
+    download.onclick = () => {
+      if (!current() || !controller.segments.length) { status.textContent = 'No times to export.'; return; }
+      const segments = controller.segments.map(({ type, start, end }) => ({ type, start, end }));
+      const json = JSON.stringify([{ id: info.videoId, duration, segments }], null, 2);
+      const link = document.createElement('a');
+      link.download = 'skip-times.json';
+      link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+    clear.onclick = async () => {
+      if (!current() || !window.confirm('Clear all imported timings on this device? Manual edits will stay.')) return;
+      localStorage.removeItem(LIBRARY_KEY);
+      status.textContent = 'Imported times cleared.';
+      await controller.load(info, duration);
+      if (current()) render();
+    };
     const save = (next) => {
       if (!current()) { status.textContent = 'The video changed. Reopen skip settings.'; return; }
       try {
@@ -1561,7 +1638,7 @@
       segments: controller.segments,
     }),
     // Exposed for debugging and tests.
-    _internals: { MpvBridge, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, adjustTimes, applyEdits, validRows, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
+    _internals: { MpvBridge, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, adjustTimes, applyEdits, validRows, parseLibrary, libraryTimes, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
   };
 
   initSettings()

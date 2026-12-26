@@ -222,3 +222,20 @@ test('edited ranges must be finite, ordered and within the video', () => {
   assert.equal(validRows('intro', [{ start: 0, end: 10 }, { start: 9, end: 12 }], 100), false);
   assert.equal(validRows('__proto__', [], 100), false);
 });
+
+test('Jellyfin ticks convert to seconds without retaining private metadata', () => {
+  const { parseLibrary } = load().plugin._internals;
+  const data = { Items: [{ Type: 'Commercial', StartTicks: 1234000000, EndTicks: 1560000000, ItemId: 'private' }] };
+  assert.deepEqual(plain(parseLibrary(data, 'tt1:1:2', 180)), [
+    { id: 'tt1:1:2', duration: 180, segments: [{ type: 'commercial', start: 123.4, end: 156 }] },
+  ]);
+  assert.throws(() => parseLibrary([{ id: 'https://example.test/video', duration: 100, segments: [] }]));
+  assert.throws(() => parseLibrary({ Items: [{ Type: 'Intro', StartTicks: 5, EndTicks: 1 }] }, 'tt1', 300));
+});
+test('imports preserve separate ads and manual suppression still has priority', () => {
+  const { mergeSegments, applyEdits } = load().plugin._internals;
+  const imported = [10, 170].map((start) => ({ type: 'commercial', start, end: start + 15, source: 'Imported' }));
+  const automatic = mergeSegments([imported], 200);
+  assert.equal(automatic.length, 2);
+  assert.equal(applyEdits(automatic, { commercial: [] }, 200).length, 0);
+});
