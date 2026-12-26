@@ -20,6 +20,8 @@ On desktop, select the double arrow in the player bar to open **Skip settings**.
 
 **Edit skip times** shows seconds for this video. Select a type and enter both times, or use **Now** at each boundary. Save or remove a row to override that type for this video ID and runtime. **Rescan** keeps your corrections. **Restore automatic** clears the override for the selected type.
 
+Two optional detection settings start off. **Find recaps and previews in subtitle files** reads SRT, WebVTT, ASS or SSA files added while the episode is playing. A “Previously on” cue needs an intro or opening theme marker to identify where the recap ends. A “Next time on” cue must be near the end. Subtitle text stays in the player. **Treat short anime tails as previews** estimates a preview if 10–60 seconds remain after the credits of a mapped anime episode. Leave this off to protect post-credit scenes. Disable **Skip the preview with credits** to keep separate buttons.
+
 To reuse Intro Skipper results, run this command from a clone with Python 3.10 or later. Replace the URL with your Jellyfin HTTPS address, or use `http://127.0.0.1:8096` on the server. Enter the token at the hidden prompt. Keep it out of the browser and command line.
 
 ```sh
@@ -277,5 +279,5 @@ SkipIntro.settings      // effective settings
 ## Known limitations
 - **Platforms:** Windows, macOS, Linux (Stremio Flatpak), Android phones (Stremio 2.6.1) and Stremio Enhanced. Not Android TV or iOS yet.
 - **Stremio updates:** in normal Stremio, the plugin depends on Stremio Web's shell message format. A Stremio update that changes that format would stop skipping from working, but playback itself would not be affected.
-- When neither AniSkip nor TheIntroDB has timestamps for an episode, no button appears. Contributing timestamps from inside the player is planned.
+- If no source has usable timestamps, open **Skip settings** to set them manually. Your edits stay local.
 - Stremio's CSS class names are hashed, so the plugin finds elements by class *substring* (`player-container`, `overlayHidden`). A big Stremio Web redesign could need selector updates.
