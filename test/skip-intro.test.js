@@ -287,6 +287,15 @@ test('Jellyfin ticks convert to seconds without retaining private metadata', () 
   assert.throws(() => parseLibrary([{ id: 'https://example.test/video', duration: 100, segments: [] }]));
   assert.throws(() => parseLibrary({ Items: [{ Type: 'Intro', StartTicks: 5, EndTicks: 1 }] }, 'tt1', 300));
 });
+test('round trips apply a playback offset once and leave source metadata behind', () => {
+  const { plugin } = load();
+  plugin.settings.si_intro_end = '5';
+  const { editedSegments, parseLibrary, applyEdits } = plugin._internals;
+  const detected = [{ type: 'intro', start: 0, end: 30, source: 'Chapter' }];
+  const file = parseLibrary([{ id: 'tt1', duration: 150, segments: editedSegments(detected, {}, 150) }]);
+  assert.deepEqual(plain(file[0].segments), [{ type: 'intro', start: 0, end: 30 }]);
+  assert.equal(applyEdits(file[0].segments, {}, 150)[0].skipTo, 35);
+});
 test('imports preserve separate ads and manual suppression still has priority', () => {
   const { mergeSegments, applyEdits } = load().plugin._internals;
   const imported = [10, 170].map((start) => ({ type: 'commercial', start, end: start + 15, source: 'Imported' }));
