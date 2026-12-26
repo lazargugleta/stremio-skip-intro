@@ -1016,10 +1016,14 @@
         r.end <= duration && r.end - r.start >= MIN_SEGMENT_S && (!i || rows[i - 1].end <= r.start));
   }
 
-  function applyEdits(automatic, { manualOnly, ...edits }, duration) {
+  function editedSegments(automatic, { manualOnly, ...edits }, duration) {
     const manual = Object.entries(edits).flatMap(([type, rows]) => rows.map(({ start, end }) => ({ type, start, end, source: 'Manual' })));
     const keep = manualOnly ? [] : automatic.filter((s) => !Object.hasOwn(edits, s.type));
-    return adjustTimes(mergeSegments([manual, keep], duration), duration);
+    return mergeSegments([manual, keep], duration);
+  }
+
+  function applyEdits(automatic, edits, duration) {
+    return adjustTimes(editedSegments(automatic, edits, duration), duration);
   }
 
   function adjustTimes(segments, duration) {
@@ -1137,8 +1141,11 @@
     };
     download.onclick = () => {
       if (!current() || !controller.segments.length) { status.textContent = 'No times to export.'; return; }
-      const segments = controller.segments.map(({ type, start, end }) => ({ type, start, end }));
-      const json = JSON.stringify([{ id: info.videoId, duration, segments }], null, 2);
+      // Export the marker boundaries before playback preferences move them.
+      const segments = editedSegments(controller.lastResult?.automatic || [], edits, duration);
+      let json;
+      try { json = JSON.stringify(parseLibrary([{ id: info.videoId, duration, segments }]), null, 2); }
+      catch (_) { status.textContent = 'This video ID or its timings cannot be exported.'; return; }
       const link = document.createElement('a');
       link.download = 'skip-times.json';
       link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
@@ -1752,7 +1759,7 @@
       segments: controller.segments,
     }),
     // Exposed for debugging and tests.
-    _internals: { MpvBridge, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, adjustTimes, applyEdits, validRows, parseLibrary, libraryTimes, captionHints, withHints, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
+    _internals: { MpvBridge, parseVideoId, buildAnimeIndex, resolveAnime, mergeSegments, adjustTimes, editedSegments, applyEdits, validRows, parseLibrary, libraryTimes, captionHints, withHints, parseMkvChapters, chapterSegments, alignToChapters, resolveSegments, fetchAniSkip, fetchTheIntroDB, AnimeMap },
   };
 
   initSettings()

@@ -34,7 +34,7 @@ Select **Edit skip times → Import timings** and choose `jellyfin-times.json`. 
 
 - For a single video, import its Jellyfin `/MediaSegments/{itemId}` JSON response while playing the same cut. This response has no runtime for the plugin to check.
 - A library import needs a matching IMDb or TMDB ID and runtime within one second. A different release of the same length can still have different cuts. Check the times before enabling automatic skipping.
-- Local corrections take priority, followed by named chapters, imports and online results. **Clear imports** keeps manual edits. **Export video** saves the current times. Each import is limited to 3 MB.
+- Local corrections take priority, followed by named chapters, imports and online results. **Clear imports** keeps manual edits. **Export video** saves marker times before playback offsets, so an import applies your offsets only once. Each import is limited to 3 MB.
 
 ## Detect repeated segments in local files
 
