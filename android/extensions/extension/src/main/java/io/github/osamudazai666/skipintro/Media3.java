@@ -2,6 +2,7 @@ package io.github.osamudazai666.skipintro;
 
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -15,6 +16,7 @@ public final class Media3 {
     private static WeakReference<Overlay.Button> button = new WeakReference<>(null);
     private static PlayerInfo info;
     private static SegmentActions actions = new SegmentActions();
+    private static final long UNDO = -2;
 
     private static final Runnable tick = () -> {
         FrameLayout view = active.get();
@@ -32,7 +34,7 @@ public final class Media3 {
 
         public void onViewDetachedFromWindow(View view) {
             main.removeCallbacks(tick);
-            AudioScan.playing(null, true);
+            inactive();
             hide();
         }
     };
@@ -61,7 +63,7 @@ public final class Media3 {
             FrameLayout old = active.get();
             if (player == null && old != view) return;
             if (old != null) old.removeOnAttachStateChangeListener(lifecycle);
-            if (old != view || player == null) AudioScan.playing(null, true);
+            if (old != view || player == null) inactive();
             hide();
             active = new WeakReference<>(player == null ? null : view);
             if (player != null) view.addOnAttachStateChangeListener(lifecycle);
@@ -96,16 +98,34 @@ public final class Media3 {
             AudioScan.playing(info.key(), true);
             Lookup.request(info);
             Lookup.Times times = Lookup.get(info.key());
-            if (times == null) return false;
+            if (times == null) {
+                actions.clearUndo();
+                return false;
+            }
             long position = (long) api.getMethod("getCurrentPosition").invoke(player);
             int type = times.typeAt(position, duration);
+            long now = SystemClock.elapsedRealtime();
+            long restore = actions.undoAt(position, now);
+            if (type < 0 && restore >= 0 && Math.abs(times.durationMs - duration) <= Lookup.SAME_DURATION_MS) {
+                if (tapped == UNDO) {
+                    actions.clearUndo();
+                    api.getMethod("seekTo", long.class).invoke(player, restore);
+                    return false;
+                }
+                if (tapped == -1) {
+                    show(view, "Undo skip", UNDO);
+                    return true;
+                }
+            }
+            actions.clearUndo();
+            if (tapped == UNDO) return false;
             if (type < 0 || !SegmentActions.enabled(type)) return false;
             long target = times.target(type);
             if (tapped >= 0 && target != tapped) return false;
             if (tapped >= 0 || actions.automatic(type, times) && !AudioScan.checkingPause(times, type, target)
                 && (boolean) api.getMethod("isPlaying").invoke(player)) {
                 api.getMethod("seekTo", long.class).invoke(player, target);
-                actions.skipped(type);
+                actions.skipped(type, position, target, duration, now);
                 return false;
             }
             show(view, SegmentActions.label(type), target);
@@ -116,6 +136,7 @@ public final class Media3 {
     }
 
     private static boolean inactive() {
+        actions.clearUndo();
         AudioScan.playing(null, true);
         return false;
     }

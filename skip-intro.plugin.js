@@ -1,7 +1,7 @@
 /**
  * @name Skip Intro
  * @description Skip intros, recaps, credits, previews and sponsor breaks. Scan playback locally or use chapters, Jellyfin, AniSkip and TheIntroDB.
- * @version 0.5.0
+ * @version 0.6.0
  * @author stremio-skip-intro
  * @updateUrl https://raw.githubusercontent.com/lazargugleta/stremio-skip-intro/main/skip-intro.plugin.js
  */
@@ -18,7 +18,7 @@
   // Constants
   // ---------------------------------------------------------------------------
 
-  const VERSION = '0.5.0';
+  const VERSION = '0.6.0';
   const ANISKIP_API = 'https://api.aniskip.com/v2';
   const TIDB_API = 'https://api.theintrodb.org/v4';
   const ANIME_LIST_URL = 'https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-full.json';
@@ -1545,11 +1545,14 @@
 #skipintro-root .si-primary .si-fill{background:#7242cd}
 #skipintro-root .si-label,#skipintro-root .si-icon{position:relative;z-index:1}
 #skipintro-root .si-icon{width:1.16em;height:1.16em;flex:none}
-#skipintro-toast{position:absolute;left:50%;top:12%;z-index:2147483000;transform:translate(-50%,-6px);opacity:0;pointer-events:none;
-  padding:.65em 1.1em;border-radius:.85em;background:rgba(19,18,30,.86);color:#fff;font:600 clamp(13px,1vw,18px) system-ui,"Segoe UI",Roboto,Arial,sans-serif;
+#skipintro-toast{position:absolute;left:50%;top:12%;z-index:2147483000;transform:translate(-50%,-6px);opacity:0;visibility:hidden;pointer-events:none;
+  padding:.65em 1.1em;min-height:44px;border:1px solid rgba(255,255,255,.25);border-radius:.85em;background:rgba(19,18,30,.92);color:#fff;font:600 clamp(13px,1vw,18px) system-ui,"Segoe UI",Roboto,Arial,sans-serif;
   transition:opacity .25s ease,transform .25s ease}
 #skipintro-toast.si-fixed{position:fixed}
-#skipintro-toast.si-visible{opacity:1;transform:translate(-50%,0)}
+#skipintro-toast.si-visible{opacity:1;visibility:visible;transform:translate(-50%,0);pointer-events:auto;cursor:pointer}
+#skipintro-toast:hover{background:#39334e}
+#skipintro-toast:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#skipintro-toast span{margin-inline-start:.75em;color:#d8caff;text-decoration:underline;text-underline-offset:.2em}
 @media (prefers-reduced-motion:reduce){
   #skipintro-root,#skipintro-root .si-btn,#skipintro-root .si-btn:active,#skipintro-toast{transition:none;transform:none}
   #skipintro-toast,#skipintro-toast.si-visible{transform:translateX(-50%)}
@@ -1849,7 +1852,6 @@
     toastEl: null,
     renderedId: null,
     countdownTimer: null,
-    toastTimer: null,
     primary: null,
 
     ensure(container) {
@@ -1865,12 +1867,16 @@
         this.root.id = 'skipintro-root';
         this.root.setAttribute('role', 'group');
         this.root.setAttribute('aria-label', 'Skip');
-        // Keep clicks from reaching the player (which would toggle pause).
-        for (const ev of ['click', 'mousedown', 'mouseup', 'dblclick', 'pointerdown']) this.root.addEventListener(ev, (e) => e.stopPropagation());
       }
       if (!this.toastEl) {
-        this.toastEl = document.createElement('div');
+        this.toastEl = document.createElement('button');
         this.toastEl.id = 'skipintro-toast';
+        this.toastEl.type = 'button';
+        this.toastEl.disabled = true;
+        // Keep clicks from reaching the player (which would toggle pause).
+        for (const el of [this.root, this.toastEl]) {
+          for (const ev of ['click', 'mousedown', 'mouseup', 'dblclick', 'pointerdown']) el.addEventListener(ev, (e) => e.stopPropagation());
+        }
       }
       for (const el of [this.root, this.toastEl]) {
         if (el.parentNode !== host) host.appendChild(el);
@@ -1949,12 +1955,24 @@
       if (this.root) this.root.classList.remove('si-visible');
     },
 
-    toast(text, container) {
+    offerUndo(text, container, restore) {
       this.ensure(container);
-      this.toastEl.textContent = text;
+      this.toastEl.textContent = text || 'Undo skip';
+      if (text) {
+        const action = document.createElement('span');
+        action.textContent = 'Undo skip';
+        this.toastEl.appendChild(action);
+      }
+      this.toastEl.disabled = false;
+      this.toastEl.onclick = restore;
       this.toastEl.classList.add('si-visible');
-      clearTimeout(this.toastTimer);
-      this.toastTimer = setTimeout(() => this.toastEl.classList.remove('si-visible'), 2200);
+    },
+
+    hideUndo() {
+      if (!this.toastEl) return;
+      this.toastEl.classList.remove('si-visible');
+      this.toastEl.disabled = true;
+      this.toastEl.onclick = null;
     },
   };
 
@@ -1988,6 +2006,7 @@
     autoCancelled: new Set(), // countdown interrupted (pause / seek)
     visibleSince: 0,
     visibleId: null,
+    undo: null,
 
     findContainer() {
       return document.querySelector('[class*="player-container"]');
@@ -2007,6 +2026,7 @@
     },
 
     reset() {
+      this.clearUndo();
       this.stopScan();
       this.reqId++;
       this.key = null;
@@ -2022,6 +2042,7 @@
     },
 
     attach(player) {
+      this.clearUndo();
       if (this.video) this.video.unbind(this.onTime, this.onSeek);
       this.video = player;
       if (player) player.bind(this.onTime, this.onSeek);
@@ -2030,6 +2051,7 @@
     onTime: () => controller.update(),
     onSeek: () => {
       controller.visibleId = null;
+      if (controller.undo && Math.abs(controller.video.time - controller.undo.target) > .5) controller.clearUndo();
       // Seeking during a countdown cancels the auto action for that segment.
       if (ui.hasCountdown() && ui.renderedId) {
         controller.autoCancelled.add(ui.renderedId.split('#')[0]);
@@ -2183,6 +2205,7 @@
 
     update() {
       const v = this.video;
+      if (this.undo && (!this.canUndo() || document.getElementById('si-options'))) this.clearUndo();
       if (!v || !this.segments.length || !Number.isFinite(v.duration) || document.getElementById('si-options')) {
         ui.hide();
         return;
@@ -2271,15 +2294,38 @@
       };
     },
 
+    canUndo() {
+      const u = this.undo, v = this.video;
+      if (!u || v !== u.video || this.key !== u.key || v.key !== u.file || v.duration !== u.duration) return false;
+      const elapsed = (performance.now() - u.at) / 1000;
+      return elapsed < 5 && v.time >= u.target - .5 && v.time <= u.target + .5 + elapsed * 3;
+    },
+
+    clearUndo() {
+      this.undo = null;
+      ui.hideUndo();
+    },
+
+    undoSkip() {
+      const from = this.canUndo() ? this.undo.from : null;
+      this.clearUndo();
+      if (from !== null) this.video.seek(from);
+    },
+
     skip(seg, id, wasAuto) {
       const v = this.video;
       if (!v) return;
       this.handled.add(id);
       ui.hide();
+      this.clearUndo();
+      const from = v.time;
       const target = Math.min(this.destination(seg), v.duration - 0.25);
-      if (target <= v.time) return;
+      if (!Number.isFinite(from) || from < 0 || !Number.isFinite(target) || target <= from) return;
       v.seek(target);
-      if (wasAuto) ui.toast(SKIPPED[seg.type], this.findContainer());
+      if (target <= v.duration - .5) {
+        this.undo = { video: v, key: this.key, file: v.key, duration: v.duration, target, from, at: performance.now() };
+        ui.offerUndo(wasAuto && SKIPPED[seg.type], this.findContainer(), () => this.undoSkip());
+      }
       log('skipped', seg.type, 'to', target.toFixed(1), '(' + seg.source + ')');
     },
 
@@ -2291,6 +2337,7 @@
     },
 
     async playNext(id) {
+      this.clearUndo();
       this.handled.add(id);
       ui.hide();
       const ok = await inPage(pagePlayNext);

@@ -30,7 +30,7 @@ final class Lookup {
     /** The rate limits clear after about 10 seconds. */
     private static final long RATE_LIMIT_WAIT_MS = 12000;
     /** A file length that differs more than this from the one used before needs a new lookup. */
-    private static final long SAME_DURATION_MS = 2000;
+    static final long SAME_DURATION_MS = 2000;
 
     /** Times in milliseconds; -1 when absent. */
     static final class Times {
