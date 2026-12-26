@@ -26,7 +26,7 @@ def run(*args):
 
 def probe(path):
     return json.loads(run("ffprobe", "-v", "error", "-protocol_whitelist", "file", "-show_entries",
-                          "format=duration:stream=index,codec_type,channels:stream_tags=language:"
+                          "format=duration:stream=index,codec_type,codec_name,channels:stream_tags=language:"
                           "chapter=start_time,end_time:chapter_tags=title", "-of", "json", str(path)).stdout)
 
 
@@ -130,6 +130,62 @@ def visual_credits(path, duration, edges, args):
             count = 0
 
 
+def subtitle_markers(text, duration):
+    hints = {}
+    for match in re.finditer(r"(?m)^(\d+):(\d+):(\d+)[.,](\d{3}) --> [^\n]+\n([^\n]+)", text):
+        h, m, s, ms = map(int, match.groups()[:4])
+        t = h * 3600 + m * 60 + s + ms / 1000
+        line = re.sub(r"<[^>]*>|\{[^}]*\}", "", match[5]).strip().lstrip("[(♪- ").lower()
+        if t <= 90 and re.match(r"previously on\b|last time on\b|bisher bei\b|précédemment dans\b|anteriormente en\b|前回のあらすじ", line):
+            hints.setdefault("recap", t)
+        if t < duration / 2 and re.match(r"opening theme|opening credits|theme song|オープニング", line):
+            hints.setdefault("opening", t)
+        if 5 <= duration - t <= 120 and re.match(r"next time on\b|next episode preview|次回予告|in der nächsten folge|dans le prochain épisode|en el próximo episodio", line):
+            hints.setdefault("preview", t)
+    return hints
+
+
+def read_markers(path, meta, duration, args):
+    tracks = [s for s in meta.get("streams", []) if s["codec_type"] == "subtitle"
+              and s.get("codec_name") in {"subrip", "ass", "ssa", "webvtt", "mov_text"}]
+    sidecar = path.with_suffix(".srt")
+    if sidecar.is_file():
+        text = sidecar.read_text(encoding="utf-8-sig", errors="replace")
+    elif tracks:
+        track = max(tracks, key=lambda s: s.get("tags", {}).get("language") == args.language)
+        text = run("ffmpeg", "-v", "error", "-protocol_whitelist", "file", "-i", str(path),
+                   "-map", f"0:{track['index']}", "-f", "srt", "-").stdout.decode(errors="replace")
+    else:
+        return {}
+    hints = subtitle_markers(text, duration)
+    if args.black_frames and "recap" in hints:
+        start = hints["recap"]
+        frames = run("ffmpeg", "-nostats", "-hide_banner", "-protocol_whitelist", "file", "-ss", str(start),
+                     "-i", str(path), "-t", "122", "-an", "-vf", "blackdetect=d=0.25:pix_th=0.1",
+                     "-f", "null", "-").stderr
+        hints["cuts"] = [start + float(t) for t in re.findall(rb"black_end:([\d.]+)", frames)]
+    return hints
+
+
+def add_markers(item, args):
+    rows = item["segments"]
+    hints, duration = item["markers"], item["duration"]
+    intro = next((s["start"] for s in rows if s["type"] == "intro"), hints.get("opening"))
+    credits = max((s["end"] for s in rows if s["type"] == "outro"), default=None)
+    if "recap" in hints and not any(s["type"] == "recap" for s in rows):
+        start = hints["recap"]
+        cuts = [t for t in hints.get("cuts", []) if args.minimum <= t - start <= 120 and (intro is None or t <= intro)]
+        end = max(cuts) if cuts else intro
+        if end is not None and args.minimum <= end - start <= 120 and end < duration / 2:
+            rows.append(dict(type="recap", start=start, end=end))
+    if not any(s["type"] == "preview" for s in rows):
+        start = hints.get("preview")
+        if start is None and args.anime_previews and credits is not None and 10 <= duration - credits <= 60:
+            start = credits
+        if start is not None and start >= duration / 2 and (credits is None or start >= credits):
+            rows.append(dict(type="preview", start=start, end=duration))
+
+
 def analyze(path, args):
     meta = probe(path)
     duration = float(meta["format"]["duration"])
@@ -154,7 +210,8 @@ def analyze(path, args):
             ("outro", max(duration / 2, duration - args.max_credits), duration),
         ]:
             windows[kind] = audio_window(path, track["index"], start, end - start)
-    return dict(duration=duration, segments=rows, windows=windows, edges=edges)
+    markers = read_markers(path, meta, duration, args) if args.captions else {}
+    return dict(duration=duration, segments=rows, windows=windows, edges=edges, markers=markers)
 
 
 def match_season(items, args):
@@ -215,9 +272,12 @@ def scan(args):
                 continue
             video += f":{season}:{number}"
         stat = path.stat()
+        sidecar = path.with_suffix(".srt")
+        sub_time = sidecar.stat().st_mtime_ns if args.captions and sidecar.is_file() else None
         key = json.dumps([str(path.resolve()), stat.st_size, stat.st_mtime_ns, args.language,
                           args.movie, args.no_audio, args.percent, args.max_intro, args.max_credits, args.minimum,
-                          args.visual, args.movie_credits, args.black_only, args.keyframes])
+                          args.visual, args.movie_credits, args.black_only, args.keyframes,
+                          args.captions, args.black_frames, sub_time])
         data = cache.get(key)
         if data is None:
             print("Analyzing", video, file=sys.stderr)
@@ -229,6 +289,7 @@ def scan(args):
     for items in seasons.values():
         match_season(items, args)
         for item in items:
+            add_markers(item, args)
             if item["segments"]:
                 yield {k: item[k] for k in ("id", "duration", "segments")}
 
@@ -258,6 +319,9 @@ def main():
     parser.add_argument("--black-only", action="store_true", help="Only accept credits on a dark background")
     parser.add_argument("--movie-credits", type=int, default=900, help="Movie credits window in seconds")
     parser.add_argument("--keyframes", action="store_true", help="Snap to nearby video keyframes (slower)")
+    parser.add_argument("--captions", action="store_true", help="Read a matching .srt or embedded text subtitles")
+    parser.add_argument("--black-frames", action="store_true", help="End a captioned recap at a fade to black")
+    parser.add_argument("--anime-previews", action="store_true", help="Treat a short post-credits tail as a preview")
     parser.add_argument("--cache", type=Path, help="Private .json analysis cache to reuse on future scans")
     parser.add_argument("--rescan", action="store_true", help="Ignore cached analysis")
     parser.add_argument("-o", "--output", type=Path, default=Path("skip-times.json"))
@@ -268,6 +332,8 @@ def main():
         parser.error("Check the scan percentage and duration limits.")
     if not args.minimum <= args.movie_credits <= 1800 or (args.black_only and not args.visual):
         parser.error("Use --black-only with --visual and a movie credits limit of at most 1800 seconds.")
+    if args.black_frames and not args.captions:
+        parser.error("Use --black-frames with --captions. A fade alone is not a reliable recap.")
     if args.output.exists() or (args.cache and args.cache.resolve() == args.output.resolve()):
         parser.error("Choose a new output file separate from the cache.")
     try:

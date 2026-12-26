@@ -54,6 +54,10 @@ python tools/scan_times.py tt1234567 "/media/Example.mkv" --movie --visual -o mo
 
 `--visual` samples the end of episodes or movies twice a second. It looks for sustained rows of text over a dark or uniform colored background. Separate runs produce separate credit segments, so you can keep a scene between them. Use `--black-only` for dark backgrounds only. `--keyframes` adjusts detected boundaries to nearby keyframes and can take longer. The default scan limits are 450 seconds for episodes and 900 for movies. Credits over live action may be missed. Check for false matches on text-heavy scenes.
 
+### Recaps and previews from local subtitles
+
+Add `--captions` to read an adjacent SRT file with the same base name or a text subtitle track. The scanner looks for an explicit recap announcement and the next opening. Add `--black-frames` to use a fade to black before the opening and keep a cold open. A black frame alone cannot trigger this skip. A late preview announcement can mark a preview. For anime, `--anime-previews` can also mark a 10–60 second tail after credits. Review that estimate for post-credit scenes.
+
 ## Subtitles (Windows)
 
 A second, separate plugin, `subtitles.plugin.js`. It adds an **Add subtitles** button to the player bar, which works even when the stream has no subtitles:

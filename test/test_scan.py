@@ -2,10 +2,23 @@ from argparse import Namespace
 import random
 import unittest
 
-from tools.scan_times import chapters, credit_frame, match_season, repeated, snap
+from tools.scan_times import add_markers, chapters, credit_frame, match_season, repeated, snap, subtitle_markers
 
 
 class ScanTests(unittest.TestCase):
+    def test_recap_ends_at_fade_before_cold_open(self):
+        hints = subtitle_markers("00:00:02,000 --> 00:00:05,000\nPreviously on Example\n\n"
+                                 "00:04:30,000 --> 00:04:32,000\nNext time on Example", 300)
+        hints["cuts"] = [11, 48, 87]
+        item = dict(segments=[dict(type="intro", start=75, end=114)], duration=300, markers=hints)
+        add_markers(item, Namespace(minimum=15, anime_previews=False))
+        self.assertEqual(item["segments"][1:], [dict(type="recap", start=2, end=48), dict(type="preview", start=270, end=300)])
+
+    def test_unmarked_fade_does_not_skip_dialogue(self):
+        item = dict(segments=[], duration=300, markers={"cuts": [45]})
+        add_markers(item, Namespace(minimum=15, anime_previews=True))
+        self.assertEqual(item["segments"], [])
+
     def test_shifted_opening_and_quiet_boundaries(self):
         rng = random.Random(9)
         shared = [rng.getrandbits(32) for _ in range(200)]
