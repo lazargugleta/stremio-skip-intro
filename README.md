@@ -236,7 +236,7 @@ The bundled libraries in `linux/` were built on Ubuntu 22.04 with `bash linux/bu
 
 To uninstall, uninstall the patched Stremio and install Stremio again from Google Play.
 
-**Development** — `android/` is a Morphe patches project (GPL-3.0, from Morphe's template). The patch is in `android/patches`, and the Java code it adds to Stremio is in `android/extensions`. The [Android workflow](.github/workflows/android-patches.yml) builds the `.mpp` bundle. Pushing a tag `android-vX.Y.Z` publishes a release and points `patches-bundle.json` (read by Morphe Manager) at it.
+The [Android workflow](.github/workflows/android-patches.yml) builds a GPL-3.0 Morphe bundle from `android/patches` and `android/extensions`. See [Contributing](CONTRIBUTING.md) for local checks and how to publish a new version through a pull request.
 
 ## Install: Stremio Enhanced
 

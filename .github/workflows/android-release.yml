@@ -1,0 +1,39 @@
+name: Android release
+
+on:
+  push:
+    tags: ['android-v*']
+
+jobs:
+  build:
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/android-patches.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: skip-intro-patches
+      - name: Publish the bundle and prepare the manifest for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          [[ "$tag" =~ ^android-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${tag#android-v}"
+          name="skip-intro-patches-$version.mpp"
+          bundles=(*.mpp)
+          [[ ${#bundles[@]} == 1 && -s "${bundles[0]}" ]]
+          if [[ "${bundles[0]}" != "$name" ]]; then mv -- "${bundles[0]}" "$name"; fi
+          jq -n --arg version "$version" --arg url "https://github.com/$GH_REPO/releases/download/$tag/$name" \
+            '{created_at: (now | todate), description: "Skip Intro for Stremio on Android phones", download_url: $url, signature_download_url: "", version: $version}' > patches-bundle.json
+          gh release create "$tag" "$name" patches-bundle.json --verify-tag --title "Android patches $version" \
+            --notes "Add https://github.com/$GH_REPO as a patch source in Morphe Manager."
+          echo 'Open a pull request to replace the root patches-bundle.json with the release asset. Do not push directly to main.' >> "$GITHUB_STEP_SUMMARY"
