@@ -37,7 +37,7 @@ val skipIntroPatch = bytecodePatch(
             title = "$type action (2.3.2)",
             default = "Button",
             values = listOf("Button", "Auto", "Off").associateWith { it },
-            description = "Show a button, skip once during playback, or hide this segment. An audio match needs a tap until two earlier episodes confirm it.",
+            description = "Button waits for a tap. Auto skips once during playback, including the first audio match if five seconds remain to undo. Off hides this segment.",
             required = true,
         )
     }

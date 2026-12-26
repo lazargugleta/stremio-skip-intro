@@ -74,7 +74,9 @@ public final class PhoneChecks {
         SegmentActions actions = new SegmentActions();
         int intro = cues.typeAt(40000, 200000);
         int credits = cues.typeAt(160000, 200000);
-        assert !actions.automatic(intro, cues) && SegmentActions.enabled(intro);
+        Lookup.Times inferred = new Lookup.Times(cues);
+        inferred.matchedIntro = inferred.matchedCredits = true;
+        assert !actions.automatic(intro, inferred, 200000) && SegmentActions.enabled(intro);
         List<Lookup.Segment> adjacent = List.of(
             new Lookup.Segment("recap", 0, 15, "Chapter", 1),
             new Lookup.Segment("intro", 15, 60, "Chapter", 1));
@@ -84,15 +86,19 @@ public final class PhoneChecks {
         Lookup.Times split = Lookup.toTimes(segments, 200000);
         assert split.introStartMs == 15000 && split.recapEndMs == 15000;
         assert !SegmentActions.enabled(split.typeAt(12000, 200000));
-        assert actions.automatic(split.typeAt(16000, 200000), split);
-        assert !actions.automatic(cues.typeAt(172000, 200000), cues);
-        Lookup.Times inferred = new Lookup.Times(cues);
-        inferred.matchedIntro = inferred.matchedCredits = true;
-        assert !actions.automatic(intro, new Lookup.Times(inferred));
-        assert !actions.automatic(credits, inferred);
-        assert actions.automatic(intro, cues);
+        assert actions.automatic(split.typeAt(16000, 200000), split, 200000);
+        assert !actions.automatic(cues.typeAt(172000, 200000), cues, 200000);
+        assert actions.automatic(intro, new Lookup.Times(inferred), 200000);
+        assert actions.automatic(credits, inferred, 200000);
+        inferred.outroEndMs = 195000;
+        assert actions.automatic(credits, inferred, 200000);
+        assert !actions.automatic(credits, inferred, 199999);
         actions.skipped(intro, 34500, 60000, 200000, 1000);
         assert actions.undoAt(60000, 1000) == 34500;
+        actions.clearUndo();
+        assert !actions.automatic(intro, inferred, 200000);
+        assert actions.automatic(credits, inferred, 200000);
+        actions.skipped(intro, 34500, 60000, 200000, 1000);
         assert actions.undoAt(69500, 5999) == 34500;
         assert actions.undoAt(69500, 6000) == -1;
         actions.skipped(intro, 35000, 60000, 200000, 10000);
@@ -104,11 +110,12 @@ public final class PhoneChecks {
         SegmentActions atEnd = new SegmentActions();
         atEnd.skipped(credits, 170000, 200000, 200000, 17000);
         assert atEnd.undoAt(200000, 17200) == -1;
-        assert !actions.automatic(intro, cues);
-        assert actions.automatic(credits, cues);
-        assert new SegmentActions().automatic(intro, cues);
+        assert !actions.automatic(intro, cues, 200000);
+        assert actions.automatic(credits, cues, 200000);
+        assert new SegmentActions().automatic(intro, inferred, 200000);
         SegmentActions.configure("Off,Off,Off,Off");
         assert SegmentActions.allOff();
+        assert !new SegmentActions().automatic(intro, inferred, 200000);
         SegmentActions.configure("invalid,Auto,Button,Button");
         assert SegmentActions.allOff();
         SegmentActions.configure("Button,Button,Button,Button");
