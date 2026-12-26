@@ -237,10 +237,15 @@ The bundled libraries in `linux/` were built on Ubuntu 22.04 with `bash linux/bu
 
 ## Install: Android (Stremio app)
 
-1. Install [Morphe Manager](https://morphe.software) on the phone and download the [official Android Mobile APK](https://www.stremio.com/downloads).
-2. [Add this patch source to Morphe](https://morphe.software/add-source?github=lazargugleta/stremio-skip-intro&app=com.stremio.one&name=Skip%20Intro%20for%20Stremio). You can also go to **Sources → +** and paste `https://github.com/lazargugleta/stremio-skip-intro`.
-3. Select **Stremio** and **Skip Intro**. Choose the matching phone APK and tap **Patch**. Check the versions listed by the current source before you start.
-4. Save any local settings and check your sign-in details before you replace the app. Morphe signs the patched APK with a different key. Android may require removing the original app first, which clears its local data. Install the patched copy, sign in and use the built-in player.
+1. Install [Morphe Manager](https://morphe.software) on the phone. Download the original [Stremio Android Mobile 2.3.2 APK](https://www.stremio.com/downloads) for your device.
+2. [Add this source](https://morphe.software/add-source?github=lazargugleta/stremio-skip-intro&app=com.stremio.one&name=Skip%20Intro%20for%20Stremio) and confirm **Add**. You can also paste `https://github.com/lazargugleta/stremio-skip-intro` in **Sources → +**.
+3. In Morphe, enable **Settings → Expert mode**. Open **Apps → Stremio**. Select **2.3.2** for Auto and Undo, even if Morphe recommends 2.6.1. Tap **No, I already have it** and choose the original APK.
+4. On the **Skip Intro for Stremio** tab, tap the gear beside **Skip Intro**. Leave **Compare episode audio** on. Set **Intro action** or **Credits action** to **Auto** if you want automatic skips. Return and tap **Patch**.
+5. Save your settings and check your sign-in details before replacing the app. Morphe signs the patched APK with a different key. Android may require removing the original app first, which clears its local data. Install the patched copy, sign in and use the built-in player.
+
+**Missing the patch?** Check **Sources → Skip Intro for Stremio → Apps** and enable Stremio. Under **Apps**, long-press **Stremio**, tap **Patch sources** and select this fork. Verify the owner is **lazargugleta**. Use only one Skip Intro source. In Expert mode, the patch list appears after you choose the APK. Both audio settings and all four actions are inside one patch.
+
+If Android asks for access to all files, you can turn off **Custom file picker** in Morphe settings. The Android file picker lets you share just the APK.
 
 **Phone versions**
 
