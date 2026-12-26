@@ -114,11 +114,11 @@ final class Overlay {
 
         if (want == Mode.INTRO) {
             ghost.setVisibility(View.GONE);
-            primary.configure(recap ? "Skip Recap" : "Skip Intro", Button.ICON_SKIP, false);
+            primary.configure(recap ? "Skip Recap" : "Skip Intro", false);
         } else {
-            ghost.configure("Watch Credits", Button.ICON_NONE, false);
+            ghost.configure("Watch Credits", false);
             ghost.setVisibility(View.VISIBLE);
-            primary.configure("Next Episode", Button.ICON_PLAY, true);
+            primary.configure("Next Episode", true);
             if (binge) startCountdown();
         }
         if (root.getParent() == null) {
@@ -355,8 +355,6 @@ final class Overlay {
     /** Match the desktop player's Skip and Next Episode controls. */
     @SuppressLint("ViewConstructor")
     static final class Button extends View {
-        static final int ICON_NONE = 0, ICON_SKIP = 1, ICON_PLAY = 2;
-
         private boolean solid;
         private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -366,7 +364,6 @@ final class Overlay {
         private final RectF rect = new RectF();
         private final Path path = new Path();
         private String label = "";
-        private int iconType;
         private float progress;
         private boolean pressedLook;
 
@@ -378,17 +375,12 @@ final class Overlay {
             text.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 15, getResources().getDisplayMetrics()));
             border.setStyle(Paint.Style.STROKE);
             border.setStrokeWidth(dp(c, 1));
-            icon.setStrokeWidth(dp(c, 2));
-            icon.setStrokeCap(Paint.Cap.ROUND);
-            icon.setStrokeJoin(Paint.Join.ROUND);
             setElevation(dp(c, 4));
         }
 
-        void configure(String label, int iconType, boolean primaryStyle) {
+        void configure(String label, boolean primaryStyle) {
             this.label = label;
-            this.iconType = iconType;
             solid = primaryStyle;
-            icon.setStyle(iconType == ICON_SKIP ? Paint.Style.STROKE : Paint.Style.FILL);
             setContentDescription(label);
             requestLayout();
             invalidate();
@@ -411,7 +403,7 @@ final class Overlay {
         @Override
         protected void onMeasure(int w, int h) {
             int padH = dp(getContext(), 19), padV = dp(getContext(), 13);
-            int iconW = iconType == ICON_NONE ? 0 : dp(getContext(), 17) + dp(getContext(), 9);
+            int iconW = solid ? dp(getContext(), 17) + dp(getContext(), 9) : 0;
             int width = (int) (padH * 2 + iconW + text.measureText(label));
             int height = (int) (padV * 2 + text.getTextSize());
             setMeasuredDimension(width, Math.max(dp(getContext(), 48), height));
@@ -444,10 +436,10 @@ final class Overlay {
             if (!solid || isFocused()) c.drawRoundRect(rect, r, r, border);
 
             text.setColor(fg);
-            icon.setColor(solid ? fg : 0xffd5c5ff);
+            icon.setColor(fg);
             float x = dp(getContext(), 19);
             float cy = getHeight() / 2f;
-            if (iconType != ICON_NONE) {
+            if (solid) {
                 float s = dp(getContext(), 17);
                 drawIcon(c, x, cy - s / 2, s);
                 x += s + dp(getContext(), 9);
@@ -458,19 +450,10 @@ final class Overlay {
 
         private void drawIcon(Canvas c, float x, float y, float s) {
             path.reset();
-            if (iconType == ICON_PLAY) {
-                path.moveTo(x + s * 0.15f, y);
-                path.lineTo(x + s, y + s / 2);
-                path.lineTo(x + s * 0.15f, y + s);
-                path.close();
-            } else {
-                for (int i = 0; i < 2; i++) {
-                    float left = x + s * (.2f + i / 3f);
-                    path.moveTo(left, y + .2f * s);
-                    path.lineTo(left + .3f * s, y + .5f * s);
-                    path.lineTo(left, y + .8f * s);
-                }
-            }
+            path.moveTo(x + s * 0.15f, y);
+            path.lineTo(x + s, y + s / 2);
+            path.lineTo(x + s * 0.15f, y + s);
+            path.close();
             c.drawPath(path, icon);
         }
     }
