@@ -2,7 +2,7 @@
 
 **[Try the demo and install](https://stremio-skip-intro.vercel.app/)** · [Install on Android](https://stremio-skip-intro.vercel.app/#android) · [GitHub Pages mirror](https://lazargugleta.github.io/stremio-skip-intro/) · [Original project](https://github.com/OsamuDazai666/stremio-skip-intro)
 
-Desktop **0.5.0** [scans playback automatically](#automatic-playback-scans), including videos outside Jellyfin. It can [use Jellyfin timings automatically](#automatic-jellyfin-timings) or use [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). [Android **0.2.1**](https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.2.1) supports 2.3.2 and 2.6.1 phone APKs and reads chapter labels in 12 languages. The timing editor and library tools are for desktop.
+Desktop **0.6.0** [scans playback automatically](#automatic-playback-scans), including videos outside Jellyfin. It can [use Jellyfin timings automatically](#automatic-jellyfin-timings) or use [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). [Android **0.2.1**](https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.2.1) supports 2.3.2 and 2.6.1 phone APKs and reads chapter labels in 12 languages. The timing editor and library tools are for desktop.
 
 The desktop installers share the original install location. Run this fork’s installer to switch updates to this repository. Use only one version at a time.
 
@@ -21,6 +21,8 @@ The [Stremio addon protocol](https://github.com/Stremio/stremio-addon-sdk/blob/m
 The controls and local analysis tools draw on [Intro Skipper for Jellyfin](https://github.com/intro-skipper/intro-skipper). The desktop plugin works without Jellyfin. If you already use Intro Skipper, [pair the player once](#automatic-jellyfin-timings) to pick up results without importing files.
 
 On desktop, select the double arrow in the player bar to open **Skip settings**. Choose a mode for each type, including sponsor breaks. Change the first episode rule, countdown, button timeout, offsets or preview behavior. Named Matroska chapters can work without a timestamp service.
+
+Select **Undo skip** within five seconds to return to the moment you skipped. It works after a button press or an automatic skip on desktop and on Android 2.3.2 with patch 0.3.0. Replaying that segment does not trigger another automatic skip. Undo stays in the current video and is unavailable after **Next Episode** or a skip to the end.
 
 **Edit skip times** shows seconds for this video. Select a type and enter both times, or use **Now** at each boundary. Save or remove a row to override that type for this video ID and runtime. **Rescan** keeps your corrections. **Restore automatic** clears the override for the selected type.
 

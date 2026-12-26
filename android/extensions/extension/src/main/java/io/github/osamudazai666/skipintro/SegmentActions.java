@@ -6,6 +6,7 @@ public final class SegmentActions {
     private static final String[] LABELS = {"Skip Intro", "Skip Recap", "Skip Credits", "Skip Preview"};
     private static volatile String[] modes = {"Button", "Button", "Button", "Button"};
     private final boolean[] handled = new boolean[4];
+    private long before = -1, destination, skippedAt;
 
     public static void configure(String choices) {
         String[] values = choices.split(",");
@@ -38,7 +39,22 @@ public final class SegmentActions {
         return !(type == INTRO && times.matchedIntro || type == CREDITS && times.matchedCredits);
     }
 
-    void skipped(int type) {
+    void skipped(int type, long position, long target, long duration, long now) {
         handled[type] = true;
+        before = target <= duration - 500 ? position : -1;
+        destination = target;
+        skippedAt = now;
+    }
+
+    void clearUndo() {
+        before = -1;
+    }
+
+    long undoAt(long position, long now) {
+        long elapsed = now - skippedAt;
+        // Accept normal playback after the jump, including fast playback and seek rounding.
+        if (elapsed < 0 || elapsed >= 5000 || position < destination - 500
+            || position > destination + 500 + 3 * elapsed) clearUndo();
+        return before;
     }
 }

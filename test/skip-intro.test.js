@@ -9,7 +9,7 @@ const source = fs.readFileSync(path.join(__dirname, '../skip-intro.plugin.js'), 
 
 /** Loads the plugin with just enough of a browser around it. */
 function load(fetch, library = [], StremioEnhancedAPI, edits = {}, store = new Map()) {
-  const element = () => ({ style: {}, classList: { add() {}, remove() {}, toggle() {} }, append() {}, appendChild() {}, remove() {}, addEventListener() {}, setAttribute() {}, querySelector: () => null });
+  const element = () => ({ style: {}, classList: { add() {}, remove() {}, toggle() {} }, append() {}, appendChild() {}, remove() {}, addEventListener() {}, setAttribute() {}, querySelector: () => null, querySelectorAll: () => [] });
   const window = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
   const timers = [];
   vm.runInNewContext(source, {
@@ -538,6 +538,52 @@ test('quiet seeks use the nearest sustained pause, leave room for speech and nev
   assert.equal(destination(), 13);
   level.fill(0);
   assert.equal(destination(), 13);
+});
+
+test('undo restores the exact position once and prevents a second automatic skip', () => {
+  const { plugin } = load();
+  const c = plugin.controller, seeks = [];
+  plugin.settings.si_intro = 'auto';
+  plugin.settings.si_countdown = '0';
+  const cue = { type: 'intro', start: 4, end: 30, skipTo: 30, source: 'Chapter' };
+  c.video = { time: 15.625, duration: 180, key: 'one', seek(t) { this.time = t; seeks.push(t); } };
+  c.segments = [cue];
+  c.update();
+  c.onSeek(); // The browser confirms our own skip.
+  assert.equal(c.canUndo(), true);
+  c.video.time += .4;
+  c.undoSkip();
+  c.undoSkip();
+  assert.deepEqual(seeks, [30, 15.625]);
+  assert.equal(c.buildSpec(cue, 'intro@4.0').auto, false);
+});
+
+test('undo expires and cannot cross a scrub, episode change or player reset', () => {
+  const { plugin } = load();
+  const c = plugin.controller, seeks = [];
+  const cue = { type: 'intro', start: 0, end: 20, skipTo: 20, source: 'Audio' };
+  function skip() {
+    c.video = { key: 'one', time: 3.75, duration: 180, seek(t) { this.time = t; seeks.push(t); } };
+    c.skip(cue, 'intro@0.0', false);
+    assert.equal(c.canUndo(), true);
+  }
+  skip();
+  c.undo.at -= 5000;
+  c.undoSkip();
+  skip();
+  c.video.key = 'two';
+  c.undoSkip();
+  skip();
+  c.video.time = 90;
+  c.onSeek();
+  c.video.time = 20;
+  c.undoSkip();
+  skip();
+  c.reset();
+  c.undoSkip();
+  c.skip({ ...cue, end: 180, skipTo: 180 }, 'outro@150.0', false);
+  assert.equal(c.canUndo(), false);
+  assert.deepEqual(seeks, [20, 20, 20, 20, 179.75]);
 });
 
 test('a pause affects only the matching seek, leaves saved times intact and never rewinds', () => {
