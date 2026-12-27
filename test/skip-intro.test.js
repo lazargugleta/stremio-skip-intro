@@ -14,6 +14,7 @@ function load(fetch, library = [], StremioEnhancedAPI, edits = {}, store = new M
   const timers = [];
   vm.runInNewContext(source, {
     window, fetch, StremioEnhancedAPI, AbortController, URL, URLSearchParams, TextDecoder, TextEncoder, performance, btoa, atob,
+    OfflineAudioContext: class {},
     document: { addEventListener() {}, removeEventListener() {}, createElement: element, getElementById: () => null, querySelector: () => null, head: element(), body: element(), documentElement: element() },
     location: { hash: '' }, localStorage: { getItem: (key) => key === 'skipintro.library.v1' ? JSON.stringify(library) :
       key.startsWith('skipintro.edits.') ? JSON.stringify(edits) : store.get(key) ?? null,
@@ -635,6 +636,35 @@ test('the pause check skips explicit timings, disabled scans, offsets and combin
     const automatic = [{ type: 'intro', source, start: 4, end: 30, skipTo: skipTo || 30 }];
     await plugin._internals.scanPlayback(info, 200, { ids: {}, automatic }, new AbortController().signal, false);
     assert.equal(calls, 0, source);
+  }
+});
+
+test('a local playlist 500 gets one fresh session, never a second scan or a retry after cancellation', async () => {
+  for (const [status, cancel, attempts] of [[500, false, 2], [500, true, 1], [404, false, 1], [429, false, 1]]) {
+    const controller = new AbortController(), requests = [], closed = [];
+    const { plugin, window } = load(async url => {
+      const { origin, pathname } = new URL(url);
+      assert.equal(origin, 'http://127.0.0.1:11470');
+      const [session, path] = pathname.split('/').slice(-2);
+      if (path === 'destroy') closed.push(session);
+      else {
+        assert.equal(path, 'audio0.m3u8');
+        requests.push(session);
+      }
+      return new Response('', { status });
+    });
+    window.core = { getState: async () => ({ profile: { settings: { streamingServerUrl: 'http://127.0.0.1:11470' } } }) };
+    window.setTimeout = (resume, ms) => {
+      assert.equal(ms, 400);
+      if (cancel) controller.abort();
+      resume();
+    };
+    const cue = { type: 'intro', source: 'Chapter', start: 4, end: 30, skipTo: 30 };
+    const run = plugin._internals.scanPlayback(info, 200, { ids: {}, automatic: [cue] }, controller.signal, false);
+    await assert.rejects(run, /Local service unavailable/);
+    assert.equal(requests.length, attempts);
+    assert.equal(new Set(requests).size, attempts);
+    assert.deepEqual(closed, requests);
   }
 });
 
