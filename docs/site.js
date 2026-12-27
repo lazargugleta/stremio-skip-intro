@@ -50,7 +50,7 @@ tabs.forEach((tab, index) => {
     history.replaceState(null, '', '#' + id);
   });
   tab.addEventListener('keydown', event => {
-    const to = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
+    const to = { ArrowRight: index + 1, ArrowDown: index + 1, ArrowLeft: index - 1, ArrowUp: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
     if (typeof to !== 'number') return;
     event.preventDefault();
     const next = tabs[(to + tabs.length) % tabs.length];
@@ -155,7 +155,7 @@ function seek(t, message) {
   timeline.style.setProperty('--progress', (100 * t / duration) + '%');
   byId('time').textContent = clock(t);
   timeline.setAttribute('aria-valuetext', clock(t) + ' of 24:00');
-  player.classList.toggle('jumped', t >= 105);
+  player.classList.toggle('jumped', t >= 105 && t < 1320);
   skip.hidden = !end || t === duration;
   next.hidden = t < 1320;
   const label = t < 12 ? 'Skip Recap' : t < 105 ? 'Skip Intro' : 'Skip Credits';
