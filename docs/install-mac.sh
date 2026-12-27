@@ -1,7 +1,7 @@
 #!/bin/bash
 # Skip Intro for Stremio - macOS installer
 #
-#   curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/install-mac.sh | bash
+#   curl -fsSL https://stremio-skip-intro.vercel.app/install-mac.sh | bash
 #
 # What it does (no admin rights needed):
 #   1. Downloads the plugin and a small helper library to
@@ -10,7 +10,7 @@
 #      official Stremio with the helper loaded. The helper adds the plugin to Stremio's page.
 #   3. Opens it.
 # The Stremio app itself is not modified.
-# Uninstall: curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/uninstall-mac.sh | bash
+# Uninstall: curl -fsSL https://stremio-skip-intro.vercel.app/uninstall-mac.sh | bash
 
 set -euo pipefail
 
@@ -116,5 +116,5 @@ open "$APP"
 
 printf '\n  \033[32mInstalled!\033[0m Open Stremio with "Stremio Skip Intro" (in %s).\n' "$APPS"
 say "Tip: drag it to your Dock in place of Stremio."
-say "Uninstall any time: curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/uninstall-mac.sh | bash"
+say "Uninstall any time: curl -fsSL https://stremio-skip-intro.vercel.app/uninstall-mac.sh | bash"
 echo

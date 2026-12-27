@@ -20,7 +20,7 @@ test('the install page has working local links, copy targets and assets', () => 
 });
 
 test('desktop commands and mobile source install from this fork', () => {
-  const base = 'https://lazargugleta.github.io/stremio-skip-intro/';
+  const base = 'https://stremio-skip-intro.vercel.app/';
   const commands = [...html.matchAll(/<code class="cmd"[^>]*>([^<]+)<\/code>/g)].map(m => m[1]);
   const expected = [];
   for (const op of ['install', 'uninstall']) {

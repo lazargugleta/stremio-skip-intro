@@ -1,6 +1,6 @@
 # Skip Intro for Stremio
 
-**[Try the demo and install](https://stremio-skip-intro.vercel.app/)** · [Install on Android](https://stremio-skip-intro.vercel.app/#android) · [GitHub Pages mirror](https://lazargugleta.github.io/stremio-skip-intro/) · [Original project](https://github.com/OsamuDazai666/stremio-skip-intro)
+**[Try the demo and install](https://stremio-skip-intro.vercel.app/)** · [Install on Android](https://stremio-skip-intro.vercel.app/#android) · [Original project](https://github.com/OsamuDazai666/stremio-skip-intro)
 
 Desktop **0.7.1** [scans playback automatically](#automatic-playback-scans), including videos outside Jellyfin. It can [use Jellyfin timings automatically](#automatic-jellyfin-timings) or use [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). [Android **0.4.0**](https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.4.0) supports 2.3.2 and 2.6.1 phone APKs, reads chapter labels in 12 languages and compares episode audio on the phone. The timing editor and library tools are for desktop.
 
@@ -150,7 +150,7 @@ Use `on` to bring it back, and `skip-intro` or `audio` for the other plugins.
 Finish playback first. The installer restarts Stremio. Open the [Windows guide](https://stremio-skip-intro.vercel.app/#win), select **Copy command** and paste the command into PowerShell. Press **Enter** and approve the Windows prompt. You can [read the script](docs/install.ps1) first.
 
 ```powershell
-irm https://lazargugleta.github.io/stremio-skip-intro/install.ps1 | iex
+irm https://stremio-skip-intro.vercel.app/install.ps1 | iex
 ```
 
 It installs to `%LOCALAPPDATA%\StremioSkipIntro`, and the plugin updates itself from this repo.
@@ -158,7 +158,7 @@ It installs to `%LOCALAPPDATA%\StremioSkipIntro`, and the plugin updates itself 
 To uninstall:
 
 ```powershell
-irm https://lazargugleta.github.io/stremio-skip-intro/uninstall.ps1 | iex
+irm https://stremio-skip-intro.vercel.app/uninstall.ps1 | iex
 ```
 
 ### Manual way (from a clone)
@@ -185,7 +185,7 @@ mpv's state comes back as `mpv-prop-change` events, which carry `time-pos`, `dur
 ## Install: macOS (official Stremio app)
 
 ```bash
-curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/install-mac.sh | bash
+curl -fsSL https://stremio-skip-intro.vercel.app/install-mac.sh | bash
 ```
 
 No admin rights are needed. Afterwards, open Stremio with the new **Stremio Skip Intro** app. Putting it in your Dock instead of Stremio works well.
@@ -201,7 +201,7 @@ No admin rights are needed. Afterwards, open Stremio with the new **Stremio Skip
 To uninstall:
 
 ```bash
-curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/uninstall-mac.sh | bash
+curl -fsSL https://stremio-skip-intro.vercel.app/uninstall-mac.sh | bash
 ```
 
 **Development:** build with `macos/build.sh`, which needs the Xcode Command Line Tools. `macos/dev-launch.sh` starts Stremio in developer mode: debug log, Safari Web Inspector, and an eval channel used by `macos/dev-eval.sh`.
@@ -209,7 +209,7 @@ curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/uninstall-mac.sh | 
 ## Install: Linux (official Stremio Flatpak)
 
 ```bash
-curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/install-linux.sh | bash
+curl -fsSL https://stremio-skip-intro.vercel.app/install-linux.sh | bash
 ```
 
 No sudo is needed. You need the official Stremio app from Flathub (`flatpak install flathub com.stremio.Stremio`). Afterwards, open Stremio as usual.
@@ -226,7 +226,7 @@ No sudo is needed. You need the official Stremio app from Flathub (`flatpak inst
 To uninstall:
 
 ```bash
-curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/uninstall-linux.sh | bash
+curl -fsSL https://stremio-skip-intro.vercel.app/uninstall-linux.sh | bash
 ```
 
 **Development** — `bash linux/build.sh` builds the library with GCC and the ARM cross-compiler. The [Linux helper workflow](.github/workflows/linux-helper.yml) tests it against the real Stremio Flatpak on a virtual screen.

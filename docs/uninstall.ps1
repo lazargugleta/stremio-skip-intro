@@ -1,6 +1,6 @@
 # Skip Intro for Stremio - uninstaller
 #
-#   irm https://lazargugleta.github.io/stremio-skip-intro/uninstall.ps1 | iex
+#   irm https://stremio-skip-intro.vercel.app/uninstall.ps1 | iex
 #
 # Stops the watcher, removes the Startup shortcut, the installed files and the
 # Stremio-only WebView2 setting (asks for admin once), then restarts Stremio.
