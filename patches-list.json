@@ -1,10 +1,10 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "patches": [
     {
       "name": "Skip Intro",
-      "description": "Skip openings, recaps and credits using chapters, online times and optional local audio scans on unmetered connections.",
+      "description": "Skip openings, recaps and credits using chapters, online times or local audio. For Auto and Undo skip, use Stremio Mobile 2.3.2 and open this patch’s settings.",
       "default": true,
       "category": null,
       "compatiblePackages": [
@@ -22,14 +22,14 @@
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
-              "description": null
+              "description": "Android Mobile with Auto, Undo skip and audio matching for intros and credits."
             },
             {
               "version": "2.6.1",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
-              "description": null
+              "description": "Uses Stremio’s own controls. Choose 2.3.2 for Auto and Undo skip."
             },
             {
               "version": null,
@@ -63,7 +63,7 @@
         {
           "key": "actionIntro",
           "title": "Intro action (2.3.2)",
-          "description": "Show a button, skip once during playback, or hide this segment. An audio match needs a tap until two earlier episodes confirm it.",
+          "description": "Button waits for a tap. Auto skips once during playback, including the first audio match if five seconds remain to undo. Off hides this segment.",
           "required": true,
           "type": "kotlin.String",
           "default": "Button",
@@ -76,7 +76,7 @@
         {
           "key": "actionRecap",
           "title": "Recap action (2.3.2)",
-          "description": "Show a button, skip once during playback, or hide this segment. An audio match needs a tap until two earlier episodes confirm it.",
+          "description": "Button waits for a tap. Auto skips once during playback, including the first audio match if five seconds remain to undo. Off hides this segment.",
           "required": true,
           "type": "kotlin.String",
           "default": "Button",
@@ -89,7 +89,7 @@
         {
           "key": "actionCredits",
           "title": "Credits action (2.3.2)",
-          "description": "Show a button, skip once during playback, or hide this segment. An audio match needs a tap until two earlier episodes confirm it.",
+          "description": "Button waits for a tap. Auto skips once during playback, including the first audio match if five seconds remain to undo. Off hides this segment.",
           "required": true,
           "type": "kotlin.String",
           "default": "Button",
@@ -102,7 +102,7 @@
         {
           "key": "actionPreview",
           "title": "Preview action (2.3.2)",
-          "description": "Show a button, skip once during playback, or hide this segment. An audio match needs a tap until two earlier episodes confirm it.",
+          "description": "Button waits for a tap. Auto skips once during playback, including the first audio match if five seconds remain to undo. Off hides this segment.",
           "required": true,
           "type": "kotlin.String",
           "default": "Button",
