@@ -1,7 +1,7 @@
 /**
  * @name Skip Intro
  * @description Skip intros, recaps, credits, previews and sponsor breaks. Scan playback locally or use chapters, Jellyfin, AniSkip and TheIntroDB.
- * @version 0.7.0
+ * @version 0.7.1
  * @author stremio-skip-intro
  * @updateUrl https://raw.githubusercontent.com/lazargugleta/stremio-skip-intro/main/skip-intro.plugin.js
  */
@@ -18,7 +18,7 @@
   // Constants
   // ---------------------------------------------------------------------------
 
-  const VERSION = '0.7.0';
+  const VERSION = '0.7.1';
   const UNDO_SECONDS = 5;
   const ANISKIP_API = 'https://api.aniskip.com/v2';
   const TIDB_API = 'https://api.theintrodb.org/v4';
@@ -1084,11 +1084,23 @@
   }
 
   async function scanAudio(server, url, duration, windows, quiet, read, signal, accept) {
-    const session = server + '/hlsv2/ssi' + Math.random().toString(36).slice(2);
+    const newSession = () => server + '/hlsv2/ssi' + Math.random().toString(36).slice(2);
+    let session = newSession();
+    const destroy = () => fetch(session + '/destroy', { credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' }).catch(() => {});
     const query = '?' + new URLSearchParams({ mediaURL: url, videoCodecs: 'h264', audioCodecs: 'aac', maxAudioChannels: '8' });
     const get = (path, limit) => read(session + '/audio0' + path + query, limit);
     try {
-      const list = new TextDecoder().decode(await get('.m3u8', 1024 * 1024));
+      // Stremio caches a failed probe per session. Retry only the first playlist request.
+      const playlist = () => get('.m3u8', 1024 * 1024);
+      const bytes = await playlist().catch(async error => {
+        if (error.status !== 500 || signal.aborted) throw error;
+        await new Promise(resolve => window.setTimeout(resolve, 400));
+        if (signal.aborted) throw error;
+        destroy();
+        session = newSession();
+        return playlist();
+      });
+      const list = new TextDecoder().decode(bytes);
       if (!list.includes('#EXT-X-ENDLIST')) throw new Error('Not a finite stream');
       const pieces = [];
       let time = 0;
@@ -1128,7 +1140,7 @@
         await accept(range, samples, levels);
       }
     } finally {
-      fetch(session + '/destroy', { credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' }).catch(() => {});
+      destroy();
     }
   }
 
@@ -1206,7 +1218,10 @@
     const read = async (path, limit) => {
       if (signal.aborted || remaining <= 0) throw new Error('Scan stopped');
       const res = await fetch(path, { signal, redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
-      if (!res.ok) throw new Error('Local service unavailable');
+      if (!res.ok) {
+        await res.body?.cancel();
+        throw Object.assign(new Error('Local service unavailable'), { status: res.status });
+      }
       const bytes = await readBytes(res, Math.min(remaining, limit));
       remaining -= bytes.length;
       return bytes;
