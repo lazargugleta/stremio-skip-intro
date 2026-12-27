@@ -2,7 +2,7 @@
 
 **[Try the demo and install](https://stremio-skip-intro.vercel.app/)** · [Install on Android](https://stremio-skip-intro.vercel.app/#android) · [GitHub Pages mirror](https://lazargugleta.github.io/stremio-skip-intro/) · [Original project](https://github.com/OsamuDazai666/stremio-skip-intro)
 
-Desktop **0.7.0** [scans playback automatically](#automatic-playback-scans), including videos outside Jellyfin. It can [use Jellyfin timings automatically](#automatic-jellyfin-timings) or use [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). [Android **0.3.1**](https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.3.1) supports 2.3.2 and 2.6.1 phone APKs, reads chapter labels in 12 languages and compares episode audio on the phone. The timing editor and library tools are for desktop.
+Desktop **0.7.0** [scans playback automatically](#automatic-playback-scans), including videos outside Jellyfin. It can [use Jellyfin timings automatically](#automatic-jellyfin-timings) or use [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). [Android **0.4.0**](https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.4.0) supports 2.3.2 and 2.6.1 phone APKs, reads chapter labels in 12 languages and compares episode audio on the phone. The timing editor and library tools are for desktop.
 
 The desktop installers share the original install location. Run this fork’s installer to switch updates to this repository. Use only one version at a time.
 
@@ -254,11 +254,11 @@ If Android asks for access to all files, you can turn off **Custom file picker**
 - The chapter check reads up to 512 KiB from the start of the playing HTTP(S) file. Named MKV chapters such as **Opening**, **Recap** and **Credits** work even on direct links with no catalog ID. The host must support byte ranges. AniSkip and TheIntroDB fill missing times for known IDs.
 - Access to Stremio’s own premium data still requires a subscription. External players, TV and iOS are unsupported.
 
-**Phone options in Morphe with patch 0.3.0 and later**
+**Phone options in Morphe with patch 0.4.0**
 
 Choose the options in **Skip Intro** before patching. After an update, refresh the source in Morphe and patch the original APK again with the same signing key.
 
-For **Stremio 2.3.2**, set the action for **Intro**, **Recap**, **Credits** and **Preview** separately. **Button** is the default. **Auto** skips a known segment once while the video plays. If you go back, the button is available without a second automatic jump. **Off** hides that type. An audio match requires a tap until two earlier episodes confirm the same start and end. **Auto** then skips it from patch 0.3.1. These controls do not change the native 2.6.1 actions.
+For **Stremio 2.3.2**, set the action for **Intro**, **Recap**, **Credits** and **Preview** separately. **Button** is the default. **Off** hides that type. **Auto** skips once during playback, starting with the first audio match. This can happen on the second episode you play in a season. If the jump would leave less than five seconds of video, the match waits for a tap. Select **Undo skip** within five seconds to go back. The same segment then waits for a tap. These controls do not change the native 2.6.1 actions.
 
 Both audio options are on by default.
 
