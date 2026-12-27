@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#faf9ff">
+  <meta name="theme-color" content="#0c0b11">
   <meta name="description" content="Add a Skip Intro button to Stremio. Find intros, recaps and credits while you watch. Install on Windows, macOS, Linux, Android phones or Stremio Enhanced.">
   <meta property="og:title" content="Skip Intro for Stremio">
   <meta property="og:description" content="Skip openings, recaps and credits. Try the player demo and install the free community plugin.">
-  <meta property="og:image" content="https://lazargugleta.github.io/stremio-skip-intro/night-train.webp">
-  <meta property="og:image:alt" content="A red train crosses a lake at sunset.">
+  <meta property="og:image" content="https://lazargugleta.github.io/stremio-skip-intro/spring-descent.jpg">
+  <meta property="og:image:alt" content="A girl and her dog look over a valley full of clouds.">
   <title>Skip Intro for Stremio · Install the player plugin</title>
   <link rel="icon" type="image/svg+xml" href="mark.svg">
-  <link rel="preload" as="font" type="font/woff2" href="manrope.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="plus-jakarta-sans.woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
-  <noscript><style>.actions, .transport, .copy, figcaption { display: none }</style></noscript>
+  <noscript><style>.actions, .transport, .copy, #hint { display: none }</style></noscript>
   <script src="site.js" defer></script>
 </head>
 <body>
@@ -26,15 +26,13 @@
     <symbol id="ic-pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
     <symbol id="ic-replay" viewBox="0 0 24 24"><path d="M3.5 10a8.5 8.5 0 1 1 1 7M3.5 4v6h6"/></symbol>
     <symbol id="ic-expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+    <symbol id="ic-close" viewBox="0 0 24 24"><path d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/></symbol>
     <symbol id="ic-win" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 3h9v8H2zm11 0h9v8h-9zM2 13h9v8H2zm11 0h9v8h-9z"/></symbol>
     <symbol id="ic-mac" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M16.88 1.4c.15 2.52-1.92 5.05-4.51 4.96-.29-2.05 1.57-4.58 4.51-4.96ZM20.96 16.73c-.41 1.26-1.21 2.64-1.98 3.6-1.44 1.84-2.23 2.42-4.16 1.58-1.84-.76-2.7-.67-4.51.04-1.55.67-2.64.38-3.93-1.26C2.69 16 1.42 9.2 6.22 7.04c1.86-.86 3.29-.42 4.84.23.94.41 1.6.45 2.7-.04 2.59-1.15 5.05-1.1 6.95 1.38-3.28 2.1-3.08 6.45.25 8.12Z"/></symbol>
     <symbol id="ic-linux" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
     <symbol id="ic-android" viewBox="0 0 24 24"><path d="M7 7 5 4m12 3 2-3"/><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M1 18a11 11 0 0 1 22 0ZM6 13a1.2 1.2 0 1 0 2.4 0 1.2 1.2 0 1 0-2.4 0Zm9.6 0a1.2 1.2 0 1 0 2.4 0 1.2 1.2 0 1 0-2.4 0Z"/></symbol>
     <symbol id="ic-enhanced" viewBox="0 0 24 24"><path d="m12 2-9 5 9 5 9-5zM3 12l9 5 9-5M3 17l9 5 9-5"/></symbol>
     <symbol id="ic-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
-    <symbol id="ic-scan" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-8 0H5a2 2 0 0 1-2-2v-3M6 12h12"/></symbol>
-    <symbol id="ic-wave" viewBox="0 0 24 24"><path d="M2 10v4m4-7v10m4-15v20m4-16v12m4-10v8m4-6v4"/></symbol>
-    <symbol id="ic-settings" viewBox="0 0 24 24"><path d="M4 7h3m6 0h7M4 17h7m6 0h3"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/></symbol>
     <symbol id="ic-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
   </svg>
   <a class="skip-link" href="#install">Go to installation</a>
@@ -50,8 +48,7 @@
   <main>
     <section class="hero wrap" aria-labelledby="headline">
       <div class="intro">
-        <div class="kicker"><span></span> Free community plugin</div>
-        <h1 id="headline">Skip intros<br>in <em>Stremio.</em></h1>
+        <h1 id="headline">Skip intros in Stremio</h1>
         <p>Jump past openings, recaps and credits with one click. Skip Intro checks each video as you watch, even outside your Jellyfin library.</p>
         <div class="cta">
           <a class="primary" href="#install" id="start"><span>Get Skip Intro</span><svg class="icon" aria-hidden="true"><use href="#ic-down"/></svg></a>
@@ -60,30 +57,35 @@
       </div>
       <figure id="see">
         <div class="screen" id="player" role="group" aria-label="Interactive player demo">
-          <img src="night-train.webp" width="1672" height="941" class="art" alt="A red train crosses a mountain lake at sunset." fetchpriority="high">
-          <img src="cabin.webp" width="1672" height="941" class="art story" alt="" decoding="async">
-          <div class="episode"><span>Night Train</span><small>S1 E3</small></div>
+          <img src="spring-title.jpg" width="2048" height="858" class="art" alt="Title card of the film Spring, in carved wooden letters." fetchpriority="high">
+          <img src="spring-descent.jpg" width="1920" height="835" class="art story" alt="" decoding="async">
+          <div class="episode"><span>Spring</span><small>S1 E3</small></div>
           <div class="actions">
             <button class="skip" id="undo" type="button" hidden>Undo skip</button>
             <button class="skip" id="skip" type="button">Skip Intro</button>
             <button class="skip" id="next" type="button" hidden>Next Episode</button>
           </div>
           <div class="transport">
-            <input aria-label="Episode time" id="timeline" type="range" min="0" max="1440" value="30">
+            <div class="seek">
+              <span id="time">00:30</span>
+              <input aria-label="Episode time" id="timeline" type="range" min="0" max="1440" value="30">
+              <span>24:00</span>
+            </div>
             <div class="controls">
               <button id="play" type="button" aria-label="Play demo" title="Play demo"><svg class="icon" aria-hidden="true"><use href="#ic-play"/></svg></button>
               <button id="replay" type="button" title="Replay opening" aria-label="Replay opening"><svg class="icon" aria-hidden="true"><use href="#ic-replay"/></svg></button>
-              <div class="clock"><span id="time">00:30</span><span> / 24:00</span></div>
               <button id="expand" type="button" title="Full screen" aria-label="Full screen"><svg class="icon" aria-hidden="true"><use href="#ic-expand"/></svg></button>
             </div>
           </div>
         </div>
-        <figcaption><span aria-live="polite" id="hint">Try it here. Click <strong>Skip Intro</strong> to jump ahead.</span></figcaption>
+        <figcaption><span aria-live="polite" id="hint">Try it here. Click <strong>Skip Intro</strong> to jump ahead.</span>
+          <small>Pictures cropped from <a href="https://studio.blender.org/films/spring/">Spring</a> by Blender Foundation and Andy Goralczyk: <a href="https://commons.wikimedia.org/wiki/File:Blender_Foundation_-_Spring_-_Closing_title_card.jpg">title</a> <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, <a href="https://commons.wikimedia.org/wiki/File:SpringOpenMovie-desend.jpg">scene</a> <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></small>
+        </figcaption>
       </figure>
     </section>
 
     <section class="setup" aria-labelledby="install">
-      <div class="wrap narrow">
+      <div class="wrap">
         <h2 id="install">Install Skip Intro</h2>
         <p class="subhead">Choose where you watch Stremio.</p>
         <div class="os" aria-label="Device or app">
@@ -188,23 +190,20 @@
         <p class="versions" id="where">Desktop 0.7.0 <span>·</span> <a href="https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.4.0">Android patches 0.4.0</a> <span>·</span> <a href="#remove">Uninstall</a></p>
       </div>
     </section>
-    <section class="wrap narrow how" aria-labelledby="timings">
+    <section class="wrap how" aria-labelledby="timings">
       <h2 id="timings">How it works</h2>
-      <div class="columns">
+      <div class="methods">
         <div>
-          <svg class="icon" aria-hidden="true"><use href="#ic-scan"/></svg>
           <h3>Read the chapters</h3>
           <p>The plugin recognizes chapter names like “Opening” and “Previously on” in 12 languages. It also checks AniSkip and TheIntroDB for skip times.</p>
           <a class="link" href="https://github.com/lazargugleta/stremio-skip-intro#chapter-names-in-your-library">Supported languages <svg class="icon" aria-hidden="true"><use href="#ic-arrow"/></svg></a>
         </div>
         <div>
-          <svg class="icon" aria-hidden="true"><use href="#ic-wave"/></svg>
           <h3>Compare episodes</h3>
           <p>Play two episodes from one season on the same device. Auto can skip the first audio match on desktop and Stremio Android Mobile 2.3.2. Select <strong>Undo skip</strong> within five seconds to go back.</p>
           <a class="link" href="https://github.com/lazargugleta/stremio-skip-intro#automatic-playback-scans">About local scans <svg class="icon" aria-hidden="true"><use href="#ic-arrow"/></svg></a>
         </div>
         <div>
-          <svg class="icon" aria-hidden="true"><use href="#ic-settings"/></svg>
           <h3>Set your own times</h3>
           <p>Open <strong>Skip settings</strong> on desktop to edit a time or set a countdown. Skipped too far? Select <strong>Undo skip</strong> within five seconds to go back.</p>
           <a class="link" href="https://github.com/lazargugleta/stremio-skip-intro#skip-settings-and-jellyfin-times">Player controls <svg class="icon" aria-hidden="true"><use href="#ic-arrow"/></svg></a>
@@ -212,7 +211,7 @@
       </div>
     </section>
 
-    <section class="wrap narrow questions" aria-labelledby="faq">
+    <section class="wrap questions" aria-labelledby="faq">
       <h2 id="faq">Common questions</h2>
       <div>
         <details id="addon">
