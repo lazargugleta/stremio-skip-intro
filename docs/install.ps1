@@ -1,6 +1,6 @@
 # Skip Intro for Stremio - Windows installer
 #
-#   irm https://lazargugleta.github.io/stremio-skip-intro/install.ps1 | iex
+#   irm https://stremio-skip-intro.vercel.app/install.ps1 | iex
 #
 # What it does:
 #   1. Downloads the Skip Intro, Subtitles and Audio plugins and their watcher to %LOCALAPPDATA%\StremioSkipIntro
@@ -8,7 +8,7 @@
 #      local debugging port (127.0.0.1:9334, reachable only from this PC)
 #   3. Starts the watcher now and at every sign-in (Startup folder shortcut)
 #   4. (Re)starts Stremio
-# Uninstall: irm https://lazargugleta.github.io/stremio-skip-intro/uninstall.ps1 | iex
+# Uninstall: irm https://stremio-skip-intro.vercel.app/uninstall.ps1 | iex
 
 & {
   $ErrorActionPreference = 'Stop'
@@ -100,6 +100,6 @@
   Write-Host ''
   Say 'Installed! Play an episode: "Skip Intro" appears during intros,' Green
   Say 'and the player bar has new "Add subtitles" and "Add audio" buttons.' Green
-  Say "Uninstall any time: irm https://lazargugleta.github.io/stremio-skip-intro/uninstall.ps1 | iex" DarkGray
+  Say "Uninstall any time: irm https://stremio-skip-intro.vercel.app/uninstall.ps1 | iex" DarkGray
   Write-Host ''
 }

@@ -7,7 +7,7 @@
   <meta name="description" content="Add a Skip Intro button to Stremio. Find intros, recaps and credits while you watch. Install on Windows, macOS, Linux, Android phones or Stremio Enhanced.">
   <meta property="og:title" content="Skip Intro for Stremio">
   <meta property="og:description" content="Skip openings, recaps and credits. Try the player demo and install the free community plugin.">
-  <meta property="og:image" content="https://lazargugleta.github.io/stremio-skip-intro/spring-descent.jpg">
+  <meta property="og:image" content="https://stremio-skip-intro.vercel.app/spring-descent.jpg">
   <meta property="og:image:alt" content="A girl and her dog look over a valley full of clouds.">
   <title>Skip Intro for Stremio · Install the player plugin</title>
   <link rel="icon" type="image/svg+xml" href="mark.svg">
@@ -108,7 +108,7 @@
             <div>
             <div class="command">
               <div class="cap">PowerShell<button class="copy" type="button" data-copy="cmd-win"><svg class="icon" aria-hidden="true"><use href="#ic-copy"/></svg><span>Copy command</span></button></div>
-              <code class="cmd" id="cmd-win">irm https://lazargugleta.github.io/stremio-skip-intro/install.ps1 | iex</code>
+              <code class="cmd" id="cmd-win">irm https://stremio-skip-intro.vercel.app/install.ps1 | iex</code>
             </div>
             <div class="minor"><a href="install.bat" download><svg class="icon" aria-hidden="true"><use href="#ic-download"/></svg> Download .bat</a><a href="https://github.com/lazargugleta/stremio-skip-intro/blob/main/docs/install.ps1">Read the script <svg class="icon" aria-hidden="true"><use href="#ic-external"/></svg></a></div>
             <p class="note">Setup starts a helper when you sign in to Windows. It enables a local WebView2 debugging port for Stremio. It includes <a href="#subs">subtitle</a> and <a href="#audio">audio</a> tools.</p>
@@ -126,7 +126,7 @@
             <div>
             <div class="command">
               <div class="cap">Terminal<button class="copy" type="button" data-copy="cmd-mac"><svg class="icon" aria-hidden="true"><use href="#ic-copy"/></svg><span>Copy command</span></button></div>
-              <code class="cmd" id="cmd-mac">curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/install-mac.sh | bash</code>
+              <code class="cmd" id="cmd-mac">curl -fsSL https://stremio-skip-intro.vercel.app/install-mac.sh | bash</code>
             </div>
             <div class="minor"><a href="https://github.com/lazargugleta/stremio-skip-intro/blob/main/docs/install-mac.sh">Read the script <svg class="icon" aria-hidden="true"><use href="#ic-external"/></svg></a></div>
             <p class="note">The launcher loads the plugin and checks for updates. Opening the original app directly leaves the plugin off.</p>
@@ -144,7 +144,7 @@
             <div>
             <div class="command">
               <div class="cap">Terminal<button class="copy" type="button" data-copy="cmd-linux"><svg class="icon" aria-hidden="true"><use href="#ic-copy"/></svg><span>Copy command</span></button></div>
-              <code class="cmd" id="cmd-linux">curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/install-linux.sh | bash</code>
+              <code class="cmd" id="cmd-linux">curl -fsSL https://stremio-skip-intro.vercel.app/install-linux.sh | bash</code>
             </div>
             <div class="minor"><a href="https://github.com/lazargugleta/stremio-skip-intro/blob/main/docs/install-linux.sh">Read the script <svg class="icon" aria-hidden="true"><use href="#ic-external"/></svg></a></div>
             <p class="note">The installer sets a per-user Flatpak override and an update timer. Use the current Flatpak on x86-64 or ARM64. Older Qt packages are unsupported.</p>
@@ -256,15 +256,15 @@
             <p>Finish playback and close Stremio. If you used a desktop installer, run the matching command in PowerShell on Windows or Terminal on macOS and Linux. Select the system name to read the script first.</p>
             <div class="command">
               <div class="cap"><a href="https://github.com/lazargugleta/stremio-skip-intro/blob/main/docs/uninstall.ps1">Windows <svg class="icon" aria-hidden="true"><use href="#ic-external"/></svg></a><button type="button" class="copy" data-copy="remove-windows"><svg class="icon" aria-hidden="true"><use href="#ic-copy"/></svg><span>Copy command</span></button></div>
-              <code class="cmd" id="remove-windows">irm https://lazargugleta.github.io/stremio-skip-intro/uninstall.ps1 | iex</code>
+              <code class="cmd" id="remove-windows">irm https://stremio-skip-intro.vercel.app/uninstall.ps1 | iex</code>
             </div>
             <div class="command">
               <div class="cap"><a href="https://github.com/lazargugleta/stremio-skip-intro/blob/main/docs/uninstall-mac.sh">macOS <svg class="icon" aria-hidden="true"><use href="#ic-external"/></svg></a><button type="button" class="copy" data-copy="remove-macos"><svg class="icon" aria-hidden="true"><use href="#ic-copy"/></svg><span>Copy command</span></button></div>
-              <code class="cmd" id="remove-macos">curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/uninstall-mac.sh | bash</code>
+              <code class="cmd" id="remove-macos">curl -fsSL https://stremio-skip-intro.vercel.app/uninstall-mac.sh | bash</code>
             </div>
             <div class="command">
               <div class="cap"><a href="https://github.com/lazargugleta/stremio-skip-intro/blob/main/docs/uninstall-linux.sh">Linux <svg class="icon" aria-hidden="true"><use href="#ic-external"/></svg></a><button type="button" class="copy" data-copy="remove-linux"><svg class="icon" aria-hidden="true"><use href="#ic-copy"/></svg><span>Copy command</span></button></div>
-              <code class="cmd" id="remove-linux">curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/uninstall-linux.sh | bash</code>
+              <code class="cmd" id="remove-linux">curl -fsSL https://stremio-skip-intro.vercel.app/uninstall-linux.sh | bash</code>
             </div>
             <p><strong>Stremio Enhanced</strong> users can remove <code>skip-intro.plugin.js</code> from the plugins folder and restart the app.</p>
             <p>On <strong>Android</strong>, save your settings and check that you can sign in. Remove the patched copy, then install the official app from Google Play. Removing the app clears its local data.</p>

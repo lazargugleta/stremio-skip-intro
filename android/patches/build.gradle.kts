@@ -19,7 +19,7 @@ patches {
         source = "git@github.com:lazargugleta/stremio-skip-intro.git"
         author = "OsamuDazai666 and lazargugleta"
         contact = "https://github.com/lazargugleta/stremio-skip-intro"
-        website = "https://lazargugleta.github.io/stremio-skip-intro/"
+        website = "https://stremio-skip-intro.vercel.app/"
         license = "GPLv3"
     }
 }

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Skip Intro for Stremio - Linux installer (official Stremio Flatpak, com.stremio.Stremio)
 #
-#   curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/install-linux.sh | bash
+#   curl -fsSL https://stremio-skip-intro.vercel.app/install-linux.sh | bash
 #
 # What it does (no sudo needed):
 #   1. Downloads the plugin and a small helper library to Stremio's own Flatpak data folder:
@@ -10,7 +10,7 @@
 #      adds the plugin to Stremio's page. Open Stremio as usual afterwards.
 #   3. Adds a systemd user timer that fetches plugin updates every 6 hours.
 # The Stremio app itself is not modified.
-# Uninstall: curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/uninstall-linux.sh | bash
+# Uninstall: curl -fsSL https://stremio-skip-intro.vercel.app/uninstall-linux.sh | bash
 
 set -euo pipefail
 
@@ -106,5 +106,5 @@ printf '\n  \033[32mInstalled!\033[0m Open Stremio as usual and play an episode.
 if flatpak ps --columns=application 2>/dev/null | grep -qx "$APP_ID"; then
   say "Stremio is open right now: close it and open it again to load Skip Intro."
 fi
-say "Uninstall any time: curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/uninstall-linux.sh | bash"
+say "Uninstall any time: curl -fsSL https://stremio-skip-intro.vercel.app/uninstall-linux.sh | bash"
 echo

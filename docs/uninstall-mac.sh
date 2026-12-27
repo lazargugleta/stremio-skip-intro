@@ -1,7 +1,7 @@
 #!/bin/bash
 # Skip Intro for Stremio - macOS uninstaller
 #
-#   curl -fsSL https://lazargugleta.github.io/stremio-skip-intro/uninstall-mac.sh | bash
+#   curl -fsSL https://stremio-skip-intro.vercel.app/uninstall-mac.sh | bash
 #
 # Removes the "Stremio Skip Intro" app and the plugin files, then reopens Stremio without them.
 
