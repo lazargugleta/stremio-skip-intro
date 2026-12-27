@@ -20,7 +20,7 @@ Wait for **verify**, resolve open review conversations and keep your branch up t
 
 Run `python3 -m http.server 8000 --bind 127.0.0.1 --directory docs` and open [the local site](http://127.0.0.1:8000/). Test the demo, device tabs, copy buttons and Android link on a narrow screen. The site uses plain HTML, CSS and JavaScript.
 
-Vercel serves the install page and the installer scripts from `docs/`. For a Vercel release, deploy only the contents of `docs/` from the tested merge. Use https://stremio-skip-intro.vercel.app in every installer link.
+Vercel serves the install page and the installer scripts from `docs/`. Each merge to `main` deploys `docs/` automatically. The Vercel project uses `docs` as its root directory. Use https://stremio-skip-intro.vercel.app in every installer link.
 
 ## Publish an Android release
 
