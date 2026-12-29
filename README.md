@@ -2,7 +2,7 @@
 
 **[Try the demo and install](https://stremio-skip-intro.vercel.app/)** · [Install on Android](https://stremio-skip-intro.vercel.app/#android) · [Original project](https://github.com/OsamuDazai666/stremio-skip-intro)
 
-Desktop **0.7.1** [scans playback automatically](#automatic-playback-scans), including videos outside Jellyfin. It can [use Jellyfin timings automatically](#automatic-jellyfin-timings) or use [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). [Android **0.4.1**](https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.4.1) supports 2.3.2 and 2.6.1 phone APKs, reads chapter labels in 12 languages and compares episode audio on the phone. The timing editor and library tools are for desktop.
+Desktop **0.7.2** [scans playback automatically](#automatic-playback-scans), including videos outside Jellyfin. It can [use Jellyfin timings automatically](#automatic-jellyfin-timings) or use [in-player timing controls](#skip-settings-and-jellyfin-times), named chapters and an optional [local file scanner](#detect-repeated-segments-in-local-files). [Android **0.4.1**](https://github.com/lazargugleta/stremio-skip-intro/releases/tag/android-v0.4.1) supports 2.3.2 and 2.6.1 phone APKs, reads chapter labels in 12 languages and compares episode audio on the phone. The timing editor and library tools are for desktop.
 
 The desktop installers share the original install location. Run this fork’s installer to switch updates to this repository. Use only one version at a time.
 
